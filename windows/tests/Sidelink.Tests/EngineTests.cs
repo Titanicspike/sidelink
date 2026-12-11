@@ -199,11 +199,21 @@ public sealed class EngineTests : IAsyncLifetime
         throw new FileNotFoundException("Run windows/get-mihomo.ps1 first");
     }
 
+    // mihomo opens this port for both TCP and UDP, and closes both if it cannot have the UDP one.
     private static int FreePort()
     {
-        using var l = new TcpListener(IPAddress.Loopback, 0);
-        l.Start();
-        return ((IPEndPoint)l.LocalEndpoint).Port;
+        while (true)
+        {
+            using var tcp = new TcpListener(IPAddress.Loopback, 0);
+            tcp.Start();
+            var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+            try
+            {
+                using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+                return port;
+            }
+            catch (SocketException) { }
+        }
     }
 
     private static async Task WaitAsync(Func<bool> condition, string what)

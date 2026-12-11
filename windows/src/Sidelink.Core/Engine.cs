@@ -149,6 +149,8 @@ public sealed partial class Engine : IAsyncDisposable
         }
         _last = null;
         TestLinks();
+        // Windows takes a few seconds to settle after a new adapter, which can fail or slow the first test.
+        TestLinks(TimeSpan.FromSeconds(5));
     }
 
     private async Task ReloadAsync(CancellationToken ct)
@@ -193,12 +195,16 @@ public sealed partial class Engine : IAsyncDisposable
         }
     }
 
-    private void TestLinks()
+    private void TestLinks(TimeSpan delay = default)
     {
         if (_api is not { } api || _context is not { } context) return;
         _ = Task.Run(async () =>
         {
-            try { await api.TestGroupAsync(MihomoConfig.PerSite, context.HealthUrl, _stop.Token); }
+            try
+            {
+                await Task.Delay(delay, _stop.Token);
+                await api.TestGroupAsync(MihomoConfig.PerSite, context.HealthUrl, _stop.Token);
+            }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException) { }
         });
     }

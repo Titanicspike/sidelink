@@ -3,7 +3,7 @@
 Use an iPhone's cellular connection as a second internet source for a Windows 11 PC, over the USB-C cable, and
 balance traffic between it and your normal Ethernet or Wi-Fi.
 
-**Work in progress.** The balancing is tested, but the system-wide tunnel and Personal Hotspot have not been yet.
+**Status:** tested on an iPhone 16 with Ethernet and the Sidelink app. Personal Hotspot over USB is built but has not been tried yet.
 
 ```
                                   ┌─ Ethernet or Wi-Fi ──────────────────────────────────────── internet
