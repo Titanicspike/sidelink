@@ -56,13 +56,33 @@ it off, exiting or a crash all remove the adapter and routes.
 | Setting | What it does |
 |---|---|
 | Balance by site | Each site stays on one connection. The safe choice for browsing |
-| Balance every connection | Connections take turns. Better for download managers, but some sites sign you out when your address changes |
+| Balance every connection | Connections take turns. Faster for downloads; account sites still stay on the main connection |
 | Main connection only / Phone only | Uses one link. Your local network always stays on the main one |
 | Share | How many connections each link gets. With a 300 Mbps line and a 100 Mbps phone, try 3 to 1 |
+| Special sites | Two lists, described below |
 | iPhone through | *Sidelink app*, or *Personal Hotspot over USB* if your plan includes hotspot. With hotspot, the iPhone app is not needed |
 
 If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
 failed link are lost.
+
+### Special sites
+
+While balancing, two lists override the mode. Press **Edit…** next to *Special sites* to change them.
+
+- **Download sites** always use both connections, even in *Balance by site*. The built-in list covers the file
+  servers of Steam, Epic, GOG, Xbox, Battle.net, EA, Riot, Hugging Face, GitHub releases, PyPI, PyTorch, Docker,
+  NVIDIA drivers and Windows Update.
+- **Account sites** stay on the main connection, and move to the phone only while it is down. The built-in list
+  covers Google and YouTube, Spotify, Discord, Netflix, Twitch, Zoom, Slack, FamilySearch, Ancestry, MyHeritage,
+  Findmypast, Microsoft and Apple accounts, Meta, Reddit, X, LinkedIn, Amazon, eBay, PayPal, the Steam store,
+  GitHub, ChatGPT and Claude. Add your bank and anything else you sign in to.
+
+Each entry covers its subdomains, and the most specific entry wins. That is how Steam downloads use both links
+while the Steam store stays on one. You can paste whole web addresses; Sidelink keeps just the name. Lists you have
+not changed follow the built-in ones as they improve in later versions.
+
+A download only goes faster if it opens several connections. Steam, most launchers, `hf download` and download
+managers do. A single file in a browser usually uses one connection, so it stays on one link.
 
 Both kinds of traffic are balanced: TCP (web pages, downloads) and UDP (QUIC, games, calls). Each UDP flow, such
 as one game session, stays on one link. Your local network and Tailscale always use the main connection.

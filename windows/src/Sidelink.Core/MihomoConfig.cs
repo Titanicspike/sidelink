@@ -38,6 +38,10 @@ public static class MihomoConfig
     public const string TcpGroup = "tcp";
     public const string UdpGroup = "udp";
     public const string QuicGroup = "quic";
+    public const string DownloadGroup = "downloads";
+    public const string AccountGroup = "accounts";
+    /// <summary>The main link, or the phone while the main link is down.</summary>
+    public const string MainFirst = "main-first";
     private const string Reject = "REJECT";
 
     private static readonly string[] PrivateRanges =
@@ -65,14 +69,26 @@ public static class MihomoConfig
             BalanceMode.MainOnly => Main,
             _ => Phone,
         };
+        var balancing = s.Mode is BalanceMode.PerSite or BalanceMode.PerConnection;
+        // The single-link modes mean what they say, so the site lists only matter while balancing.
+        var result = new Dictionary<string, string>
+        {
+            [TcpGroup] = tcp,
+            [DownloadGroup] = balancing ? PerConnection : tcp,
+            [AccountGroup] = balancing ? MainFirst : tcp,
+        };
         if (phoneUdp || s.PhoneSource == PhoneSource.Hotspot)
-            return new Dictionary<string, string> { [TcpGroup] = tcp, [UdpGroup] = tcp, [QuicGroup] = tcp };
+        {
+            result[UdpGroup] = result[QuicGroup] = tcp;
+            return result;
+        }
 
         // An older app carries TCP only. "Phone only" then refuses UDP rather than leak it to the main
         // link, and balancing refuses QUIC so that browsers fall back to TCP, which can use both links.
         var udp = s.Mode == BalanceMode.PhoneOnly ? Reject : Main;
-        var balancing = s.Mode is BalanceMode.PerSite or BalanceMode.PerConnection;
-        return new Dictionary<string, string> { [TcpGroup] = tcp, [UdpGroup] = udp, [QuicGroup] = balancing ? Reject : udp };
+        result[UdpGroup] = udp;
+        result[QuicGroup] = balancing ? Reject : udp;
+        return result;
     }
 
     public static string Build(Settings s, EngineContext c)
@@ -131,6 +147,7 @@ public static class MihomoConfig
                 {
                     ["TLS"] = new { ports = new[] { 443 } },
                     ["HTTP"] = new { ports = new[] { 80 } },
+                    ["QUIC"] = new { ports = new[] { 443 } },
                 },
                 ["skip-domain"] = RealAddressNames,
             },
@@ -156,12 +173,21 @@ public static class MihomoConfig
             {
                 Balance(PerSite, "consistent-hashing"),
                 Balance(PerConnection, "round-robin"),
+                new Dictionary<string, object>
+                {
+                    ["name"] = MainFirst, ["type"] = "fallback", ["proxies"] = new[] { Main, Phone },
+                    ["url"] = c.HealthUrl, ["interval"] = c.HealthInterval, ["timeout"] = 4000,
+                    ["expected-status"] = "204", ["lazy"] = false, ["max-failed-times"] = 2,
+                },
+                Select(DownloadGroup, [PerConnection, Main, Phone]),
+                Select(AccountGroup, [MainFirst, Main, Phone]),
                 Select(TcpGroup, [PerSite, PerConnection, Main, Phone]),
                 Select(UdpGroup, [PerSite, PerConnection, Main, Phone, Reject]),
                 Select(QuicGroup, [PerSite, PerConnection, Main, Phone, Reject]),
             },
             ["rules"] = PrivateRanges.Select(r => $"{(r.Contains(':') ? "IP-CIDR6" : "IP-CIDR")},{r},{Main},no-resolve")
                 .Append($"PROCESS-NAME,tailscaled.exe,{Main}")
+                .Concat(SiteRules(s))
                 .Append($"AND,((NETWORK,UDP),(DST-PORT,443)),{QuicGroup}")
                 .Append($"NETWORK,UDP,{UdpGroup}")
                 .Append($"MATCH,{TcpGroup}")
@@ -185,6 +211,17 @@ public static class MihomoConfig
             ["url"] = c.HealthUrl, ["interval"] = c.HealthInterval, ["timeout"] = 4000,
             ["expected-status"] = "204", ["lazy"] = false, ["max-failed-times"] = 2,
         };
+    }
+
+    /// <summary>Rules for the two site lists. The most specific name wins, and accounts win a tie.</summary>
+    private static IEnumerable<string> SiteRules(Settings s)
+    {
+        var accounts = (s.AccountSites ?? SiteLists.DefaultAccounts).Select(d => (Site: d, Download: false));
+        var downloads = (s.DownloadSites ?? SiteLists.DefaultDownloads).Select(d => (Site: d, Download: true));
+        return accounts.Concat(downloads).OrderByDescending(r => r.Site.Length).Select(r => r.Download
+            // TCP only: a UDP download is a single flow, which the ordinary rules handle.
+            ? $"AND,((NETWORK,TCP),(DOMAIN-SUFFIX,{r.Site})),{DownloadGroup}"
+            : $"DOMAIN-SUFFIX,{r.Site},{AccountGroup}");
     }
 
     /// <summary>Which link a connection used, given its outbound's name.</summary>

@@ -8,8 +8,8 @@ internal sealed class MainWindow : Form
 
     private static readonly (BalanceMode Mode, string Name, string Help)[] Modes =
     [
-        (BalanceMode.PerSite, "Balance by site", "Each site stays on one connection. Best for everyday use, because some sites sign you out when your address changes."),
-        (BalanceMode.PerConnection, "Balance every connection", "Connections take turns. Best for downloads that open several at once. Some sites may sign you out."),
+        (BalanceMode.PerSite, "Balance by site", "Each site stays on one connection, so sites that check your address are happy. Download sites still use both."),
+        (BalanceMode.PerConnection, "Balance every connection", "Connections take turns, which suits downloads. Account sites stay on the main connection."),
         (BalanceMode.MainOnly, "Main connection only", "The phone is not used."),
         (BalanceMode.PhoneOnly, "Phone only", "Everything uses the phone except your local network."),
     ];
@@ -28,6 +28,8 @@ internal sealed class MainWindow : Form
     private readonly ComboBox _mode = Combo(), _adapter = Combo(), _source = Combo();
     private readonly Label _modeHelp = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 0, 3, 10) };
     private readonly NumericUpDown _mainShare = Number(1, 8), _phoneShare = Number(1, 8), _phonePort = Number(1024, 65535);
+    private readonly Button _sites = new() { Text = "Edit…", AutoSize = true, Margin = new Padding(0, 3, 6, 3) };
+    private readonly Label _sitesSummary = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = SystemColors.GrayText };
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _trayToggle = new(), _trayMode = new("Mode");
     private readonly Icon _onIcon = DrawIcon(MainColor, PhoneColor), _offIcon = DrawIcon(Color.Gray, Color.Gray);
@@ -65,6 +67,7 @@ internal sealed class MainWindow : Form
         ]);
 
         _toggle.Click += (_, _) => Toggle();
+        _sites.Click += (_, _) => EditSites();
         _adapter.DropDown += (_, _) => FillAdapters();
         foreach (var c in new[] { _mode, _adapter, _source }) c.SelectedIndexChanged += (_, _) => SettingsChanged();
         foreach (var n in new[] { _mainShare, _phoneShare, _phonePort }) n.ValueChanged += (_, _) => SettingsChanged();
@@ -100,6 +103,10 @@ internal sealed class MainWindow : Form
         Row("Main connection", _adapter);
         Row("iPhone through", _source);
         Row("iPhone port", _phonePort);
+        var sites = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        sites.Controls.AddRange([_sites, _sitesSummary]);
+        Row("Special sites", sites);
+        _sites.AccessibleName = "Edit special sites";
 
         _modeHelp.MaximumSize = new Size(width - Px(140), 0);
         _warning.MaximumSize = new Size(width, 0);
@@ -147,6 +154,14 @@ internal sealed class MainWindow : Form
         _loading = wasLoading;
     }
 
+    private void EditSites()
+    {
+        using var dialog = new SitesDialog(_settings);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        _settings = _settings with { DownloadSites = dialog.DownloadSites, AccountSites = dialog.AccountSites };
+        SettingsChanged();
+    }
+
     private async void SettingsChanged()
     {
         if (_loading) return;
@@ -175,6 +190,9 @@ internal sealed class MainWindow : Form
         _modeHelp.Text = Modes[_mode.SelectedIndex].Help;
         _mainShare.Enabled = _phoneShare.Enabled = balancing;
         _phonePort.Enabled = _settings.PhoneSource == PhoneSource.App;
+        var downloads = (_settings.DownloadSites ?? SiteLists.DefaultDownloads).Count;
+        var accounts = (_settings.AccountSites ?? SiteLists.DefaultAccounts).Count;
+        _sitesSummary.Text = $"{downloads} download, {accounts} account" + (balancing ? "" : " (not used in this mode)");
         ShowTrayMode();
     }
 

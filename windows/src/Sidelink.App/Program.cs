@@ -30,7 +30,9 @@ internal static class Program
         }
 
         // A second start just brings up the window of the first.
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sidelink.Show", out var first);
+        // The development mode counts separately, as it never touches routing.
+        var name = proxyPort is null ? @"Local\Sidelink.Show" : @"Local\Sidelink.Show.NoTunnel";
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var first);
         if (!first)
         {
             show.Set();

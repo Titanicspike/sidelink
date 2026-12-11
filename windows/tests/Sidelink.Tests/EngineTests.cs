@@ -82,6 +82,47 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Site_lists_decide_before_the_mode()
+    {
+        var lists = Settings with { DownloadSites = ["files.test", "cdn.shop.test"], AccountSites = ["shop.test"] };
+        await _engine.ApplyAsync(lists with { Mode = BalanceMode.PerSite });
+        // Round-robin, even though this mode keeps other sites on one link.
+        Assert.Equal(5, (await RequestsAsync(_ => "a.files.test", 10)).Count(u => u == "phone"));
+        Assert.Equal(5, (await RequestsAsync(_ => "cdn.shop.test", 10)).Count(u => u == "phone")); // More specific than shop.test.
+        await _engine.ApplyAsync(lists with { Mode = BalanceMode.PerConnection });
+        Assert.All(await RequestsAsync(i => i % 2 == 0 ? "shop.test" : "www.shop.test", 8), u => Assert.Equal("main", u));
+        Assert.Contains("phone", await RequestsAsync(_ => "notshop.test", 4)); // Only whole names match.
+        // The single-link modes ignore the lists.
+        await _engine.ApplyAsync(lists with { Mode = BalanceMode.PhoneOnly });
+        Assert.All(await RequestsAsync(i => i % 2 == 0 ? "shop.test" : "a.files.test", 6), u => Assert.Equal("phone", u));
+        await _engine.ApplyAsync(lists with { Mode = BalanceMode.MainOnly });
+        Assert.All(await RequestsAsync(_ => "a.files.test", 4), u => Assert.Equal("main", u));
+    }
+
+    [Theory]
+    [InlineData("https://www.Example.com/some/page?x=1", "example.com")]
+    [InlineData("*.cdn.example.com", "cdn.example.com")]
+    [InlineData("example.co.uk:8443", "example.co.uk")]
+    [InlineData("www.com", "www.com")]
+    [InlineData("bücher.de", "xn--bcher-kva.de")]
+    [InlineData("localhost", null)]
+    [InlineData("1.2.3.4", null)]
+    [InlineData("a.com),(x", null)]
+    [InlineData("", null)]
+    public void Site_names_are_cleaned_up(string entry, string? expected) => Assert.Equal(expected, SiteLists.Normalize(entry));
+
+    [Fact]
+    public void Built_in_sites_are_valid()
+    {
+        foreach (var list in new[] { SiteLists.DefaultDownloads, SiteLists.DefaultAccounts })
+        {
+            Assert.All(list, s => Assert.Equal(s, SiteLists.Normalize(s)));
+            Assert.Equal(list.Count, list.Distinct().Count());
+        }
+        Assert.Empty(SiteLists.DefaultDownloads.Intersect(SiteLists.DefaultAccounts));
+    }
+
+    [Fact]
     public async Task Single_link_modes_use_only_that_link()
     {
         await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PhoneOnly });

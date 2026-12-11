@@ -33,6 +33,10 @@ public sealed record Settings
     public string? MainAdapter { get; init; }
     public PhoneSource PhoneSource { get; init; } = PhoneSource.App;
     public int PhonePort { get; init; } = 47080;
+    /// <summary>Sites whose connections always take turns on both links. Null means the built-in list, so it can improve with updates.</summary>
+    public IReadOnlyList<string>? DownloadSites { get; init; }
+    /// <summary>Sites that stay on the main link. Null means the built-in list.</summary>
+    public IReadOnlyList<string>? AccountSites { get; init; }
 
     public static Settings Load(string path)
     {
@@ -52,6 +56,9 @@ public sealed record Settings
     {
         MainShare = Math.Clamp(MainShare, 1, 8),
         PhoneShare = Math.Clamp(PhoneShare, 1, 8),
+        // The file can be edited by hand, and these end up in mihomo's rules.
+        DownloadSites = DownloadSites?.Select(SiteLists.Normalize).OfType<string>().Distinct().ToList(),
+        AccountSites = AccountSites?.Select(SiteLists.Normalize).OfType<string>().Distinct().ToList(),
         PhonePort = PhonePort is >= 1024 and <= 65535 ? PhonePort : 47080,
     };
 }
