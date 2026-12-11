@@ -39,7 +39,8 @@ final class ProxySession {
 
     func start() {
         client.stateUpdateHandler = { [weak self] state in
-            if case .failed = state { self?.closeNow() }
+            // Once relaying, the pending receive reports failures, in order with the data.
+            if case .failed = state, self?.phase != .relaying { self?.closeNow() }
         }
         client.start(queue: queue)
         readHandshake()
@@ -61,6 +62,18 @@ final class ProxySession {
             case .closed:
                 break
             }
+        }
+    }
+
+    /// Ends a connection whose last bytes were just handed over. `cancel` can throw away data that
+    /// is accepted but not yet on the wire, so it has to wait a little.
+    private func closeAfterFlush() {
+        guard phase != .closed else { return }
+        phase = .closed
+        onClose()
+        queue.asyncAfter(deadline: .now() + 2) { [client, upstream] in
+            client.cancel()
+            upstream?.cancel()
         }
     }
 
@@ -120,7 +133,7 @@ final class ProxySession {
 
     private func sendThenClose(_ data: Data) {
         client.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
-            self?.closeNow()
+            self?.closeAfterFlush()
         })
     }
 
@@ -155,7 +168,7 @@ final class ProxySession {
                 connectFailed(error)
             }
         case .failed(let error):
-            if phase == .connecting { connectFailed(error) } else { closeNow() }
+            connectFailed(error) // Once relaying, the pending receive reports it instead.
         default:
             break
         }
@@ -202,25 +215,31 @@ final class ProxySession {
     private func forward(_ data: Data, isLast: Bool, from source: NWConnection, to target: NWConnection, up: Bool) {
         lastActivity = .now()
         counters.add(data.count, up: up)
+        if isLast { return finish(target, with: data, up: up) }
         target.send(content: data, completion: .contentProcessed { [weak self] error in
             guard let self, self.phase != .closed else { return }
-            if error != nil {
-                self.closeNow()
-            } else if isLast {
-                self.finish(target, up: up)
-            } else {
+            if error == nil {
                 self.pump(from: source, to: target, up: up)
+            } else {
+                self.directionEnded(up: up, failed: true)
             }
         })
     }
 
-    /// One direction ended: pass the end-of-data on and let the other direction carry on.
-    private func finish(_ target: NWConnection, up: Bool) {
-        target.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
+    /// One direction ended: pass on the end-of-data, along with any final bytes.
+    private func finish(_ target: NWConnection, with data: Data? = nil, up: Bool) {
+        target.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
             guard let self, self.phase != .closed else { return }
-            if up { self.upDone = true } else { self.downDone = true }
-            if error != nil || (self.upDone && self.downDone) { self.closeNow() }
+            self.directionEnded(up: up, failed: error != nil)
         })
+    }
+
+    private func directionEnded(up: Bool, failed: Bool) {
+        // A client that cannot be written to is gone. A server that stopped listening may still
+        // be sending its reply, so let that arrive.
+        if failed, !up { return closeNow() }
+        if up { upDone = true } else { downDone = true }
+        if upDone, downDone { closeAfterFlush() }
     }
 
     // MARK: Status page
