@@ -3,7 +3,7 @@
 Use an iPhone's cellular connection as a second internet source for a Windows 11 PC, over the USB-C cable, and
 balance traffic between it and your normal Ethernet or Wi-Fi.
 
-**Status:** tested on an iPhone 16 with Ethernet and the Sidelink app. Personal Hotspot over USB is built but has not been tried yet.
+**Status:** TCP balancing is tested on an iPhone 16 with Ethernet and the Sidelink app. UDP through the phone (app 0.2) is tested in CI and with simulated phones, not yet on a real one. Personal Hotspot over USB has not been tried yet.
 
 ```
                                   ┌─ Ethernet or Wi-Fi ──────────────────────────────────────── internet
@@ -11,8 +11,8 @@ programs ─ Sidelink tunnel ─ mihomo
                                   └─ Sidelink.exe ─ Apple USB service ─ cable ─ iPhone app ─ cellular
 ```
 
-- `ios/` is the iPhone app: a SOCKS5 proxy whose outbound connections may only use cellular. It listens on
-  the phone's loopback address, so other devices on your Wi-Fi cannot reach it.
+- `ios/` is the iPhone app: a proxy for TCP and UDP whose outbound traffic may only use cellular. It listens
+  on the phone's loopback address, so other devices on your Wi-Fi cannot reach it.
 - `windows/` is the PC side: a tray app that forwards to the phone and runs
   [mihomo](https://github.com/MetaCubeX/mihomo), which does the balancing.
 
@@ -60,13 +60,16 @@ it off, exiting or a crash all remove the adapter and routes.
 | Main connection only / Phone only | Uses one link. Your local network always stays on the main one |
 | Share | How many connections each link gets. With a 300 Mbps line and a 100 Mbps phone, try 3 to 1 |
 | iPhone through | *Sidelink app*, or *Personal Hotspot over USB* if your plan includes hotspot. With hotspot, the iPhone app is not needed |
-| Block QUIC | Makes browsers use TCP, the only kind of traffic the app can carry |
 
 If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
 failed link are lost.
 
-The app carries TCP only, so games, calls and other UDP traffic use the main connection. In *Phone only* mode they
-are blocked rather than sent the wrong way.
+Both kinds of traffic are balanced: TCP (web pages, downloads) and UDP (QUIC, games, calls). Each UDP flow, such
+as one game session, stays on one link. Your local network and Tailscale always use the main connection.
+
+Versions of the iPhone app before 0.2 carry TCP only. With one of those, UDP uses the main connection, QUIC is
+blocked while balancing so browsers fall back to TCP, and *Phone only* blocks UDP rather than send it the wrong
+way. The window says *update the app to carry UDP* when this applies.
 
 ## Check that both links are used
 
@@ -86,6 +89,7 @@ mode.
 |---|---|
 | iPhone: *Not plugged in* | Unlock the phone and tap **Trust**, try another cable or port, or install iTunes or Apple Devices and restart the PC |
 | iPhone: *Open Sidelink on the iPhone* | Open the app, turn sharing on, and check that the port matches |
+| iPhone: *update the app to carry UDP* | Install the latest `Sidelink.ipa` the same way as before |
 | iPhone: *No cellular signal* | Check **Cellular Data**, and that Sidelink is allowed under **Settings > Cellular** |
 | *no internet* next to a link | That link failed its last check. Sidelink avoids it until it recovers |
 | A site keeps signing you out | Use **Balance by site** |
