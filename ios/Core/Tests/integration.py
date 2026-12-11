@@ -193,7 +193,15 @@ def status():
         return json.loads(read_all(s).split(b"\r\n\r\n", 1)[1])
 
 
-def test_many_connections_and_cleanup():
+def check_nothing_left_open():
+    for _ in range(50):
+        if (active := status()["active"]) == 1:  # Only the status request itself.
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"{active - 1} connections left open")
+
+
+def test_many_connections():
     port = serve(echo_after_eof)
 
     def one(i):
@@ -205,11 +213,6 @@ def test_many_connections_and_cleanup():
 
     with concurrent.futures.ThreadPoolExecutor(100) as pool:
         assert all(pool.map(one, range(500)))
-    for _ in range(50):
-        if (active := status()["active"]) == 1:  # Only the status request itself.
-            return
-        time.sleep(0.1)
-    raise AssertionError(f"{active} connections still open")
 
 
 def test_only_reachable_on_loopback():
@@ -238,6 +241,7 @@ try:
         if name.startswith("test_"):
             try:
                 test()
+                check_nothing_left_open()
                 print(f"ok    {name}", flush=True)
             except Exception as e:
                 failed += 1

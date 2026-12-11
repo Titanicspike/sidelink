@@ -39,8 +39,7 @@ final class ProxySession {
 
     func start() {
         client.stateUpdateHandler = { [weak self] state in
-            // Once relaying, the pending receive reports failures, in order with the data.
-            if case .failed = state, self?.phase != .relaying { self?.closeNow() }
+            if case .failed = state { self?.connectionFailed() }
         }
         client.start(queue: queue)
         readHandshake()
@@ -63,6 +62,13 @@ final class ProxySession {
                 break
             }
         }
+    }
+
+    /// While relaying, bytes that arrived before the failure may still be on their way to the other
+    /// side. The relay normally notices the failure itself; this makes sure nothing is left behind.
+    private func connectionFailed() {
+        guard phase == .relaying else { return closeNow() }
+        queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.closeNow() }
     }
 
     /// Ends a connection whose last bytes were just handed over. `cancel` can throw away data that
@@ -168,7 +174,7 @@ final class ProxySession {
                 connectFailed(error)
             }
         case .failed(let error):
-            connectFailed(error) // Once relaying, the pending receive reports it instead.
+            if phase == .connecting { connectFailed(error) } else { connectionFailed() }
         default:
             break
         }
@@ -200,10 +206,10 @@ final class ProxySession {
             guard let self, self.phase != .closed else { return }
             if let data, !data.isEmpty {
                 self.forward(data, isLast: isComplete, from: source, to: target, up: up)
-            } else if isComplete {
-                self.finish(target, up: up)
             } else if error != nil {
                 self.closeNow()
+            } else if isComplete {
+                self.finish(target, up: up)
             } else {
                 self.pump(from: source, to: target, up: up)
             }
