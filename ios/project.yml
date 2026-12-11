@@ -25,7 +25,7 @@ targets:
       base:
         # No entitlements and no team: Sideloadly signs the app with your own Apple ID.
         PRODUCT_BUNDLE_IDENTIFIER: com.titanicspike.sidelink
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.1.1
         CURRENT_PROJECT_VERSION: 1
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"

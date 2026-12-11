@@ -5,7 +5,7 @@ using System.Text.Json;
 using Sidelink.Core;
 
 const int DefaultLocalPort = 10800;
-const int DefaultPhonePort = 1080;
+const int DefaultPhonePort = 47080;
 // Answered by the iOS app itself, so it works even when the phone has no signal.
 const string StatusUrl = "http://status.sidelink.invalid/";
 const string TraceUrl = "https://www.cloudflare.com/cdn-cgi/trace";
@@ -104,7 +104,7 @@ async Task<int> DoctorAsync()
 
     try { (await mux.ConnectAsync(devices[0].DeviceId, phonePort, cts.Token)).Dispose(); }
     catch (UsbMuxException e) { return Fail($"Cannot reach the app on phone port {phonePort}", e.Message); }
-    Pass($"Sidelink app is listening on phone port {phonePort}");
+    Pass($"An app is listening on phone port {phonePort}");
 
     await using var tunnel = await TunnelAsync();
     using var phone = Client(tunnel.Port);
@@ -112,9 +112,14 @@ async Task<int> DoctorAsync()
     {
         using var json = JsonDocument.Parse(await phone.GetStringAsync(StatusUrl, cts.Token));
         var status = json.RootElement;
-        Pass($"App replied: version {status.GetProperty("version")}, cellular {status.GetProperty("cellular")}");
+        Pass($"Sidelink replied: version {status.GetProperty("version")}, cellular {status.GetProperty("cellular")}");
     }
-    catch (Exception e) when (IsNetwork(e)) { return Fail("The app did not answer its status check", e.Message); }
+    catch (Exception e) when (IsNetwork(e)) { 
+    {
+        return Fail("It did not answer like Sidelink",
+            "Open Sidelink on the phone. If it is already open, another app may be using this port: " +
+            $"pick a different one in Sidelink and pass it here with --phone-port. ({e.Message})");
+    }
 
     string phoneIp;
     try { phoneIp = await PublicIpAsync(phone); }

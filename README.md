@@ -63,7 +63,8 @@ The `ip=` line should be your carrier's address. `.\sidelink.exe speed` measures
 |---|---|
 | Cannot reach Apple Mobile Device Service | Install iTunes or Apple Devices, then restart the PC |
 | No iPhone found over USB | Unlock the phone, tap **Trust**, or try another cable or port |
-| Cannot reach the app on phone port 1080 | Open Sidelink, turn sharing on, and check that the port matches |
+| Cannot reach the app on phone port 47080 | Open Sidelink, turn sharing on, and check that the port matches |
+| It did not answer like Sidelink | Another app may be using the port. Change it in Sidelink and add `--phone-port` with the same number |
 | The phone could not reach the internet over cellular | Check signal, **Cellular Data**, and that Sidelink is allowed under **Settings > Cellular** |
 
 ## Staying connected in the background

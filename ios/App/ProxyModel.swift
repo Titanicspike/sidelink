@@ -6,7 +6,8 @@ import UIKit
 @MainActor
 @Observable
 final class ProxyModel {
-    static let defaultPort = 1080
+    /// Not 1080, the usual SOCKS port, because other proxy and VPN apps on the phone may use it.
+    static let defaultPort = 47080
 
     private(set) var isOn = false
     private(set) var state = ProxyServer.State.stopped
