@@ -60,7 +60,7 @@ jobs:
       - name: Summarise errors
         if: failure()
         run: |
-          lines=$(grep -E 'error:|FAIL|failed|^ok ' "$RUNNER_TEMP/build.log" | sort -u | head -40)
+          lines=$(grep -E 'error:|FAIL|failed|^ok |^      [0-9]' "$RUNNER_TEMP/build.log" | sort -u | head -40)
           lines="${lines//'%'/%25}"
           echo "::error title=Build errors::${lines//$'\n'/%0A}"
 

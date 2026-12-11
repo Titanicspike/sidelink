@@ -95,11 +95,20 @@ def connect(host, port):
 
 def test_address_types():
     v4, v6 = serve(echo_after_eof), serve(echo_after_eof, socket.AF_INET6, "::1")
+    wrong = []
     for host, port in (("127.0.0.1", v4), ("localhost", v4), ("::1", v6)):
-        with connect(host, port) as s:
-            s.sendall(b"hello")
-            s.shutdown(socket.SHUT_WR)  # Also proves half-closed connections work.
-            assert read_all(s) == b"hello", host
+        for attempt in range(100):  # Small, quick connections are where races show up.
+            started = time.time()
+            try:
+                with connect(host, port) as s:
+                    s.sendall(b"hello")
+                    s.shutdown(socket.SHUT_WR)  # Also proves half-closed connections work.
+                    got = read_all(s)
+            except (OSError, AssertionError) as e:
+                got = repr(e)
+            if got != b"hello":
+                wrong.append((host, attempt, got, f"{time.time() - started:.3f}s"))
+    assert not wrong, f"{len(wrong)} of 300 wrong, first: {wrong[:8]}"
 
 
 def test_split_and_pipelined_handshake():
