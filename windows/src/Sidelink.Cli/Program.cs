@@ -114,7 +114,7 @@ async Task<int> DoctorAsync()
         var status = json.RootElement;
         Pass($"Sidelink replied: version {status.GetProperty("version")}, cellular {status.GetProperty("cellular")}");
     }
-    catch (Exception e) when (IsNetwork(e)) { 
+    catch (Exception e) when (IsNetwork(e))
     {
         return Fail("It did not answer like Sidelink",
             "Open Sidelink on the phone. If it is already open, another app may be using this port: " +
