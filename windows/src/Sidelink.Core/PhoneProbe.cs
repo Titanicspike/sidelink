@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace Sidelink.Core;
 
-public sealed record PhoneStatus(string Version, string Cellular)
+/// <param name="Udp">Whether the app can carry UDP. Versions before 0.2 cannot.</param>
+public sealed record PhoneStatus(string Version, string Cellular, bool Udp)
 {
     public bool HasSignal => Cellular != "unavailable";
 }
@@ -38,7 +39,8 @@ public static class PhoneProbe
             using var json = JsonDocument.Parse(http[(http.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..]);
             return new PhoneStatus(
                 json.RootElement.GetProperty("version").GetString() ?? "?",
-                json.RootElement.GetProperty("cellular").GetString() ?? "unknown");
+                json.RootElement.GetProperty("cellular").GetString() ?? "unknown",
+                json.RootElement.TryGetProperty("udp", out var udp) && udp.ValueKind == JsonValueKind.True);
         }
         catch (Exception e) when (!ct.IsCancellationRequested
             && e is IOException or SocketException or OperationCanceledException or JsonException or KeyNotFoundException)

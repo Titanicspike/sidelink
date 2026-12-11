@@ -1,7 +1,11 @@
 import Foundation
 import Network
 
-/// One client connection, from SOCKS handshake to close. Everything runs on `queue`.
+/// One client connection, from handshake to close. Everything runs on `queue`.
+///
+/// Speaks SOCKS5, and Shadowsocks without encryption, which is just the address followed by the data.
+/// The first byte tells them apart: 5 for SOCKS, an address type (1, 3 or 4) for Shadowsocks.
+/// Shadowsocks to a special name carries UDP; see `UdpRelay`.
 final class ProxySession {
     /// Requests to this name are answered by the app itself instead of going to the internet.
     static let statusHost = "status.sidelink.invalid"
@@ -11,7 +15,7 @@ final class ProxySession {
     private static let handshakeTimeout: TimeInterval = 30
     private static let halfClosedTimeout: TimeInterval = 60
 
-    private enum Phase { case greeting, request, connecting, relaying, closed }
+    private enum Phase { case greeting, request, connecting, relaying, udp, closed }
 
     private let client: NWConnection
     private let queue: DispatchQueue
@@ -21,6 +25,8 @@ final class ProxySession {
     private let onClose: () -> Void
 
     private var upstream: NWConnection?
+    private var udp: UdpRelay?
+    private var isShadowsocks = false
     private var phase = Phase.greeting
     private var buffer: [UInt8] = []
     private var upDone = false
@@ -58,6 +64,8 @@ final class ProxySession {
                 if idle > Self.handshakeTimeout { self.closeNow() }
             case .relaying:
                 if self.upDone || self.downDone, idle > Self.halfClosedTimeout { self.closeNow() }
+            case .udp:
+                self.udp?.sweep()
             case .closed:
                 break
             }
@@ -90,6 +98,7 @@ final class ProxySession {
         upstream?.stateUpdateHandler = nil
         client.cancel()
         upstream?.cancel()
+        udp?.stop()
         onClose()
     }
 
@@ -105,6 +114,20 @@ final class ProxySession {
     }
 
     private func advanceHandshake() {
+        if phase == .greeting, let first = buffer.first, first != 5 {
+            switch Socks.parseAddress(buffer, at: 0) {
+            case .needMore: return readHandshake()
+            case .invalid: return closeNow()
+            case .done(let address, let consumed):
+                buffer.removeFirst(consumed) // Anything left is early data for the destination.
+                isShadowsocks = true
+                if case .name(let name, _) = address.host, name == UdpRelay.magicHost {
+                    return startUdp()
+                }
+                phase = .connecting
+                return connect(to: Socks.Request(command: .connect, host: address.host, port: address.port))
+            }
+        }
         if phase == .greeting {
             switch Socks.parseGreeting(buffer) {
             case .needMore: return readHandshake()
@@ -161,7 +184,7 @@ final class ProxySession {
             guard phase == .connecting else { return }
             phase = .relaying
             lastActivity = .now()
-            sendToClient(Socks.reply(.success))
+            if !isShadowsocks { sendToClient(Socks.reply(.success)) }
             startRelay()
         case .waiting(let error):
             // Network.framework would retry for ever. Clients want an answer, but a sleeping
@@ -184,7 +207,20 @@ final class ProxySession {
         guard phase == .connecting else { return }
         upstream?.stateUpdateHandler = nil
         upstream?.cancel()
+        // Shadowsocks has no way to report an error, so the connection just closes.
+        if isShadowsocks { return closeNow() }
         sendThenClose(Socks.reply(Socks.replyCode(for: error)))
+    }
+
+    // MARK: UDP
+
+    private func startUdp() {
+        phase = .udp
+        let relay = UdpRelay(client: client, queue: queue, interface: interface, counters: counters, received: buffer,
+                             onEnd: { [weak self] in self?.closeNow() })
+        buffer = []
+        udp = relay
+        relay.start()
     }
 
     // MARK: Relay

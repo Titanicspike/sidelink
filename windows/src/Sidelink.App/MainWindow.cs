@@ -28,7 +28,6 @@ internal sealed class MainWindow : Form
     private readonly ComboBox _mode = Combo(), _adapter = Combo(), _source = Combo();
     private readonly Label _modeHelp = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 0, 3, 10) };
     private readonly NumericUpDown _mainShare = Number(1, 8), _phoneShare = Number(1, 8), _phonePort = Number(1024, 65535);
-    private readonly CheckBox _quic = new() { Text = "Block QUIC so browsers can use both connections", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _trayToggle = new(), _trayMode = new("Mode");
     private readonly Icon _onIcon = DrawIcon(MainColor, PhoneColor), _offIcon = DrawIcon(Color.Gray, Color.Gray);
@@ -69,7 +68,6 @@ internal sealed class MainWindow : Form
         _adapter.DropDown += (_, _) => FillAdapters();
         foreach (var c in new[] { _mode, _adapter, _source }) c.SelectedIndexChanged += (_, _) => SettingsChanged();
         foreach (var n in new[] { _mainShare, _phoneShare, _phonePort }) n.ValueChanged += (_, _) => SettingsChanged();
-        _quic.CheckedChanged += (_, _) => SettingsChanged();
         _engine.StatusChanged += OnStatusChanged;
         ShowStatus(_status);
     }
@@ -102,8 +100,6 @@ internal sealed class MainWindow : Form
         Row("Main connection", _adapter);
         Row("iPhone through", _source);
         Row("iPhone port", _phonePort);
-        fields.Controls.Add(_quic);
-        fields.SetColumnSpan(_quic, 2);
 
         _modeHelp.MaximumSize = new Size(width - Px(140), 0);
         _warning.MaximumSize = new Size(width, 0);
@@ -133,7 +129,6 @@ internal sealed class MainWindow : Form
         _mode.SelectedIndex = Array.FindIndex(Modes, m => m.Mode == _settings.Mode);
         _source.SelectedIndex = (int)_settings.PhoneSource;
         (_mainShare.Value, _phoneShare.Value, _phonePort.Value) = (_settings.MainShare, _settings.PhoneShare, _settings.PhonePort);
-        _quic.Checked = _settings.BlockQuic;
         FillAdapters();
         _loading = false;
         ShowSettings();
@@ -163,7 +158,6 @@ internal sealed class MainWindow : Form
             MainAdapter = _adapter.SelectedIndex <= 0 ? null : (string)_adapter.SelectedItem!,
             PhoneSource = (PhoneSource)_source.SelectedIndex,
             PhonePort = (int)_phonePort.Value,
-            BlockQuic = _quic.Checked,
         };
         ShowSettings();
         var settings = _settings;
@@ -179,7 +173,7 @@ internal sealed class MainWindow : Form
     {
         var balancing = _settings.Mode is BalanceMode.PerSite or BalanceMode.PerConnection;
         _modeHelp.Text = Modes[_mode.SelectedIndex].Help;
-        _mainShare.Enabled = _phoneShare.Enabled = _quic.Enabled = balancing;
+        _mainShare.Enabled = _phoneShare.Enabled = balancing;
         _phonePort.Enabled = _settings.PhoneSource == PhoneSource.App;
         ShowTrayMode();
     }

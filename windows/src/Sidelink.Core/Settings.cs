@@ -29,8 +29,6 @@ public sealed record Settings
     /// <summary>Connections sent to the main link for every <see cref="PhoneShare"/> sent to the phone.</summary>
     public int MainShare { get; init; } = 1;
     public int PhoneShare { get; init; } = 1;
-    /// <summary>Makes browsers fall back from QUIC (UDP) to TCP, which can use both links.</summary>
-    public bool BlockQuic { get; init; } = true;
     /// <summary>Name of the network adapter to use, or null to pick one automatically.</summary>
     public string? MainAdapter { get; init; }
     public PhoneSource PhoneSource { get; init; } = PhoneSource.App;

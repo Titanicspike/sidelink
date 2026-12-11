@@ -13,6 +13,8 @@ public sealed record EngineContext
     public required int PhoneProxyPort { get; init; }
     public Adapter? Main { get; init; }
     public Adapter? Hotspot { get; init; }
+    /// <summary>Whether the phone app can carry UDP, which changes how mihomo talks to it.</summary>
+    public bool PhoneUdp { get; init; }
     public bool UseTun { get; init; } = true;
     /// <summary>When set, also opens a normal proxy port. Used for tests, which run without the tunnel.</summary>
     public int? MixedPort { get; init; }
@@ -53,23 +55,24 @@ public static class MihomoConfig
     ];
 
     /// <summary>The option each selector group should be on for these settings.</summary>
-    public static IReadOnlyDictionary<string, string> Selections(Settings s)
+    /// <param name="phoneUdp">Whether the phone app can carry UDP.</param>
+    public static IReadOnlyDictionary<string, string> Selections(Settings s, bool phoneUdp)
     {
-        // The app carries TCP only, so "phone only" has to refuse UDP rather than leak it to the main link.
-        var udp = s.Mode != BalanceMode.PhoneOnly ? Main : s.PhoneSource == PhoneSource.Hotspot ? Phone : Reject;
-        var balancing = s.Mode is BalanceMode.PerSite or BalanceMode.PerConnection;
-        return new Dictionary<string, string>
+        var tcp = s.Mode switch
         {
-            [TcpGroup] = s.Mode switch
-            {
-                BalanceMode.PerSite => PerSite,
-                BalanceMode.PerConnection => PerConnection,
-                BalanceMode.MainOnly => Main,
-                _ => Phone,
-            },
-            [UdpGroup] = udp,
-            [QuicGroup] = balancing && s.BlockQuic ? Reject : udp,
+            BalanceMode.PerSite => PerSite,
+            BalanceMode.PerConnection => PerConnection,
+            BalanceMode.MainOnly => Main,
+            _ => Phone,
         };
+        if (phoneUdp || s.PhoneSource == PhoneSource.Hotspot)
+            return new Dictionary<string, string> { [TcpGroup] = tcp, [UdpGroup] = tcp, [QuicGroup] = tcp };
+
+        // An older app carries TCP only. "Phone only" then refuses UDP rather than leak it to the main
+        // link, and balancing refuses QUIC so that browsers fall back to TCP, which can use both links.
+        var udp = s.Mode == BalanceMode.PhoneOnly ? Reject : Main;
+        var balancing = s.Mode is BalanceMode.PerSite or BalanceMode.PerConnection;
+        return new Dictionary<string, string> { [TcpGroup] = tcp, [UdpGroup] = udp, [QuicGroup] = balancing ? Reject : udp };
     }
 
     public static string Build(Settings s, EngineContext c)
@@ -77,8 +80,7 @@ public static class MihomoConfig
         // A link's share is how many times it appears in the group.
         var mainNames = Numbered(Main, s.MainShare);
         var phoneNames = Numbered(Phone, s.PhoneShare);
-        var selections = Selections(s);
-        var udpOptions = s.PhoneSource == PhoneSource.Hotspot ? new[] { Main, Phone, Reject } : [Main, Reject];
+        var selections = Selections(s, c.PhoneUdp);
 
         var dns = c.Main is { DnsServers.Count: > 0 }
             ? c.Main.DnsServers.Select(d => (IPAddress.TryParse(d, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{d}]" : d) + $"#{Main}").ToArray()
@@ -135,18 +137,28 @@ public static class MihomoConfig
             ["proxies"] = mainNames.Select(n => Direct(n, c.Main))
                 .Concat(phoneNames.Select(n => s.PhoneSource == PhoneSource.Hotspot
                     ? Direct(n, c.Hotspot)
-                    : new Dictionary<string, object>
-                    {
-                        ["name"] = n, ["type"] = "socks5", ["server"] = "127.0.0.1", ["port"] = c.PhoneProxyPort, ["udp"] = false,
-                    }))
+                    : c.PhoneUdp
+                        // Shadowsocks without encryption is just the address and then the data, and its
+                        // UDP over TCP mode carries packets through the USB connection. The app speaks
+                        // this as well as SOCKS5, on the same port.
+                        ? new Dictionary<string, object>
+                        {
+                            ["name"] = n, ["type"] = "ss", ["server"] = "127.0.0.1", ["port"] = c.PhoneProxyPort,
+                            ["cipher"] = "none", ["password"] = "sidelink", ["udp"] = true,
+                            ["udp-over-tcp"] = true, ["udp-over-tcp-version"] = 2,
+                        }
+                        : new Dictionary<string, object>
+                        {
+                            ["name"] = n, ["type"] = "socks5", ["server"] = "127.0.0.1", ["port"] = c.PhoneProxyPort, ["udp"] = false,
+                        }))
                 .ToList(),
             ["proxy-groups"] = new List<object>
             {
                 Balance(PerSite, "consistent-hashing"),
                 Balance(PerConnection, "round-robin"),
                 Select(TcpGroup, [PerSite, PerConnection, Main, Phone]),
-                Select(UdpGroup, udpOptions),
-                Select(QuicGroup, udpOptions),
+                Select(UdpGroup, [PerSite, PerConnection, Main, Phone, Reject]),
+                Select(QuicGroup, [PerSite, PerConnection, Main, Phone, Reject]),
             },
             ["rules"] = PrivateRanges.Select(r => $"{(r.Contains(':') ? "IP-CIDR6" : "IP-CIDR")},{r},{Main},no-resolve")
                 .Append($"PROCESS-NAME,tailscaled.exe,{Main}")

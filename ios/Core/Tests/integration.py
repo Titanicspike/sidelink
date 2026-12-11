@@ -215,6 +215,86 @@ def test_many_connections():
         assert all(pool.map(one, range(500)))
 
 
+def ss_address(host, port):
+    return request(host, port)[3:]
+
+
+def uot_address(host, port):
+    if ":" in host:
+        return b"\x01" + socket.inet_pton(socket.AF_INET6, host) + struct.pack(">H", port)
+    if host.replace(".", "").isdigit():
+        return b"\x00" + socket.inet_aton(host) + struct.pack(">H", port)
+    return b"\x02" + bytes([len(host)]) + host.encode() + struct.pack(">H", port)
+
+
+def udp_echo():
+    """Answers on 127.0.0.1 and ::1 alike, as names can resolve to either."""
+    s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+    s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+    s.bind(("::", 0))
+
+    def loop():
+        while True:
+            data, sender = s.recvfrom(65535)
+            s.sendto(b"echo:" + data, sender)
+
+    threading.Thread(target=loop, daemon=True).start()
+    return s.getsockname()[1]
+
+
+def test_shadowsocks_tcp():
+    port = serve(echo_after_eof)
+    for host in ("127.0.0.1", "localhost"):
+        with socket.create_connection(("127.0.0.1", PROXY), 20) as s:
+            s.sendall(ss_address(host, port) + b"plain")  # No reply comes first, unlike SOCKS.
+            s.shutdown(socket.SHUT_WR)
+            assert read_all(s) == b"plain", host
+
+
+def read_uot(s, connected):
+    address = None
+    if not connected:
+        kind = read_exact(s, 1)[0]
+        size = {0: 4, 1: 16}.get(kind) or read_exact(s, 1)[0]
+        address = (kind, read_exact(s, size), struct.unpack(">H", read_exact(s, 2))[0])
+    length = struct.unpack(">H", read_exact(s, 2))[0]
+    return address, read_exact(s, length)
+
+
+def test_udp_over_tcp():
+    port = udp_echo()
+    v4, v6 = (0, socket.inet_aton("127.0.0.1"), port), (1, socket.inet_pton(socket.AF_INET6, "::1"), port)
+    with socket.create_connection(("127.0.0.1", PROXY), 20) as s:
+        # The request: not connected, with an address that is then ignored.
+        s.sendall(ss_address("sp.v2.udp-over-tcp.arpa", 0) + b"\x00" + ss_address("0.0.0.0", 0))
+        for host, want in (("127.0.0.1", [v4]), ("::1", [v6]), ("localhost", [v4, v6])):
+            for i in range(20):
+                payload = f"{host} {i}".encode() * (1 + i * 50)
+                s.sendall(uot_address(host, port) + struct.pack(">H", len(payload)) + payload)
+                address, data = read_uot(s, connected=False)
+                assert data == b"echo:" + payload, (host, i, data[:40])
+                assert address in want, (host, address)  # Replies name the IP address, even for a name.
+        # Several packets in one write, split at awkward places.
+        frames = b"".join(uot_address("127.0.0.1", port) + struct.pack(">H", 3) + bytes([65 + i]) * 3 for i in range(10))
+        for i in range(0, len(frames), 7):
+            s.sendall(frames[i:i + 7])
+        got = sorted(read_uot(s, connected=False)[1] for _ in range(10))
+        assert got == sorted(b"echo:" + bytes([65 + i]) * 3 for i in range(10)), got
+
+
+def test_udp_over_tcp_connected():
+    port = udp_echo()
+    with socket.create_connection(("127.0.0.1", PROXY), 20) as s:
+        s.sendall(ss_address("sp.v2.udp-over-tcp.arpa", 0) + b"\x01" + ss_address("127.0.0.1", port))
+        for i in range(5):
+            s.sendall(struct.pack(">H", 5) + b"ping" + bytes([48 + i]))
+            assert read_uot(s, connected=True)[1] == b"echo:ping" + bytes([48 + i])
+
+
+def test_status_says_udp():
+    assert status()["udp"] is True
+
+
 def test_only_reachable_on_loopback():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
         u.connect(("192.0.2.1", 9))  # Sends nothing; just picks the outward-facing address.

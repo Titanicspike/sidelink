@@ -32,6 +32,20 @@ final class SocksTests: XCTestCase {
         }
     }
 
+    func testUdpOverTcpAddresses() {
+        for (host, port) in [("1.2.3.4", 53), ("::1", 443), ("example.com", 123)] as [(NWEndpoint.Host, NWEndpoint.Port)] {
+            let bytes = Socks.udpOverTcpAddress(host, port) + [9, 9]
+            guard case .done(let a, let consumed) = Socks.parseAddress(bytes, at: 0, udpOverTcp: true) else { return XCTFail("\(host)") }
+            XCTAssertEqual(a, .init(host: host, port: port))
+            XCTAssertEqual(consumed, bytes.count - 2)
+        }
+        XCTAssertEqual(Socks.udpOverTcpAddress("1.2.3.4", 53), [0, 1, 2, 3, 4, 0, 53])
+        // Shadowsocks addresses are SOCKS addresses, here after one leading byte.
+        guard case .done(let a, 8) = Socks.parseAddress([0, 1, 9, 9, 9, 9, 0, 80], at: 1) else { return XCTFail() }
+        XCTAssertEqual(a, .init(host: "9.9.9.9", port: 80))
+        guard case .invalid = Socks.parseAddress([3, 0, 1], at: 0, udpOverTcp: true) else { return XCTFail() }
+    }
+
     func testRejectsBadRequests() {
         guard case .invalid = Socks.parseRequest([5, 1, 0, 9, 0, 0, 0]) else { return XCTFail("address type") }
         guard case .invalid = Socks.parseRequest([5, 1, 0, 3, 0, 0, 80]) else { return XCTFail("empty name") }

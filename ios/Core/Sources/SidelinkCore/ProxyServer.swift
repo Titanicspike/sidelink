@@ -136,6 +136,7 @@ public final class ProxyServer {
         fields["total"] = stats.total
         fields["bytesUp"] = stats.bytesUp
         fields["bytesDown"] = stats.bytesDown
+        fields["udp"] = true // Tells the PC that this version carries UDP.
         return (try? JSONSerialization.data(withJSONObject: fields, options: .sortedKeys)) ?? Data("{}".utf8)
     }
 

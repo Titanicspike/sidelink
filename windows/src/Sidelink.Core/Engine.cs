@@ -41,6 +41,8 @@ public sealed partial class Engine : IAsyncDisposable
     private MihomoApi? _api;
     private EngineContext? _context;
     private PhoneStatus? _phone;
+    /// <summary>Whether the last phone seen could carry UDP. Kept while it is unplugged, to avoid needless reloads.</summary>
+    private bool _phoneUdp;
     private bool _adaptersChanged = true;
     private Adapter? _main, _hotspot;
     private (long Up, long Down, long PhoneUp, long PhoneDown, long Time)? _last;
@@ -108,10 +110,10 @@ public sealed partial class Engine : IAsyncDisposable
             _adaptersChanged = true;
             if (_api is null) return;
             // Modes are switches inside mihomo. Anything else needs a new config.
-            var sameConfig = old with { Mode = settings.Mode, BlockQuic = settings.BlockQuic, PhonePort = settings.PhonePort } == settings;
+            var sameConfig = old with { Mode = settings.Mode, PhonePort = settings.PhonePort } == settings;
             if (sameConfig)
             {
-                foreach (var (group, option) in MihomoConfig.Selections(settings))
+                foreach (var (group, option) in MihomoConfig.Selections(settings, _context!.PhoneUdp))
                     await _api.SelectAsync(group, option, _stop.Token);
             }
             else
@@ -134,6 +136,7 @@ public sealed partial class Engine : IAsyncDisposable
             PhoneProxyPort = _forwardPort,
             Main = _main,
             Hotspot = _hotspot,
+            PhoneUdp = _phoneUdp,
         });
         var path = Path.Combine(_options.WorkDir, "config.yaml");
         await File.WriteAllTextAsync(path, MihomoConfig.Build(_settings, _context), ct);
@@ -156,7 +159,7 @@ public sealed partial class Engine : IAsyncDisposable
     private async Task ReloadAsync(CancellationToken ct)
     {
         if (_api is null || _context is null) return;
-        _context = _options.Customize(_context with { Main = _main, Hotspot = _hotspot });
+        _context = _options.Customize(_context with { Main = _main, Hotspot = _hotspot, PhoneUdp = _phoneUdp });
         await _api.ReloadAsync(MihomoConfig.Build(_settings, _context), ct);
         _last = null;
         TestLinks();
@@ -260,6 +263,7 @@ public sealed partial class Engine : IAsyncDisposable
     {
         var changed = (status is null) != (_phone is null);
         _phone = status;
+        if (status is not null) _phoneUdp = status.Udp;
         if (changed) TestLinks();
     }
 
@@ -271,7 +275,8 @@ public sealed partial class Engine : IAsyncDisposable
             await ShutDownAsync();
             _state = EngineState.Off;
         }
-        if (_adaptersChanged && FindAdapters() && _state == EngineState.On) await ReloadAsync(ct);
+        var phoneChanged = _context is not null && _context.PhoneUdp != _phoneUdp;
+        if (((_adaptersChanged && FindAdapters()) || phoneChanged) && _state == EngineState.On) await ReloadAsync(ct);
         await PublishAsync(ct);
     }
 
@@ -327,7 +332,8 @@ public sealed partial class Engine : IAsyncDisposable
             return new(_hotspot is not null, _hotspot is null ? "Personal Hotspot is off or not plugged in" : "Personal Hotspot");
         if (_forwarder.Device is null) return new(false, "Not plugged in");
         if (_phone is null) return new(false, "Open Sidelink on the iPhone");
-        return new(_phone.HasSignal, _phone.HasSignal ? _phone.Cellular : "No cellular signal");
+        if (!_phone.HasSignal) return new(false, "No cellular signal");
+        return new(true, _phone.Udp ? _phone.Cellular : $"{_phone.Cellular}, update the app to carry UDP");
     }
 
     private (long Up, long Down) PhoneBytes()

@@ -11,13 +11,15 @@ public sealed class EngineTests : IAsyncLifetime
     private readonly FakeUsbMux _usb = new();
     private readonly NamedWebServer _mainWeb = new("main");
     private readonly NamedWebServer _phoneWeb = new("phone");
+    private readonly NamedUdpServer _mainUdp = new("main");
+    private readonly NamedUdpServer _phoneUdp = new("phone");
     private readonly FakeDns _dns = new();
     private readonly FakePhone _phone;
     private readonly string _dir = Directory.CreateTempSubdirectory("sidelink-test").FullName;
     private readonly int _proxyPort = FreePort();
     private Engine _engine = null!;
 
-    public EngineTests() => _phone = new FakePhone(_phoneWeb.Port);
+    public EngineTests() => _phone = new FakePhone(_phoneWeb.Port, _phoneUdp.Port);
 
     private Settings Settings => new() { PhonePort = _phone.Port, Mode = BalanceMode.PerConnection };
 
@@ -50,6 +52,8 @@ public sealed class EngineTests : IAsyncLifetime
         _dns.Dispose();
         _mainWeb.Dispose();
         _phoneWeb.Dispose();
+        _mainUdp.Dispose();
+        _phoneUdp.Dispose();
         Directory.Delete(_dir, true);
     }
 
@@ -130,9 +134,86 @@ public sealed class EngineTests : IAsyncLifetime
     [Fact]
     public void Phone_only_never_lets_udp_out_of_the_main_link()
     {
-        var s = MihomoConfig.Selections(Settings with { Mode = BalanceMode.PhoneOnly });
+        var s = MihomoConfig.Selections(Settings with { Mode = BalanceMode.PhoneOnly }, phoneUdp: false);
         Assert.Equal("REJECT", s[MihomoConfig.UdpGroup]);
         Assert.Equal("REJECT", s[MihomoConfig.QuicGroup]);
+        s = MihomoConfig.Selections(Settings with { Mode = BalanceMode.PhoneOnly }, phoneUdp: true);
+        Assert.Equal(MihomoConfig.Phone, s[MihomoConfig.UdpGroup]);
+    }
+
+    [Fact]
+    public async Task Udp_follows_the_mode()
+    {
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PhoneOnly });
+        Assert.All(await UdpRequestsAsync(4), u => Assert.Equal("phone", u));
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.MainOnly });
+        Assert.All(await UdpRequestsAsync(4), u => Assert.Equal("main", u));
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PerConnection });
+        var used = await UdpRequestsAsync(8);
+        Assert.Equal(4, used.Count(u => u == "phone"));
+        Assert.Equal(4, used.Count(u => u == "main"));
+    }
+
+    [Fact]
+    public async Task Servers_that_speak_first_work_through_the_phone()
+    {
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PhoneOnly });
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, _proxyPort);
+        var s = client.GetStream();
+        byte[] request = [5, 1, 0, 5, 1, 0, 3, 10, .. "greet.test"u8, 0, 25];
+        await s.WriteAsync(request);
+        await s.ReadExactlyAsync(new byte[12]);
+        var buffer = new byte[64];
+        using var timeout = new CancellationTokenSource(5000);
+        var n = await s.ReadAsync(buffer, timeout.Token);
+        Assert.Equal("hi from phone", System.Text.Encoding.ASCII.GetString(buffer, 0, n));
+    }
+
+    [Fact]
+    public async Task Udp_stays_off_the_phone_with_an_older_app()
+    {
+        _phone.Udp = false;
+        await WaitAsync(() => _engine.Status.Phone.Detail.Contains("update"), "the old app to be noticed");
+        await Task.Delay(1500); // The reload follows the status.
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PerConnection });
+        Assert.All(await UdpRequestsAsync(6), u => Assert.Equal("main", u));
+        Assert.Contains("phone", await RequestsAsync(_ => "one.test", 4)); // TCP still uses the phone.
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PhoneOnly });
+        Assert.Equal("no reply", await UdpRequestAsync());
+    }
+
+    private async Task<List<string>> UdpRequestsAsync(int count)
+    {
+        var used = new List<string>();
+        for (var i = 0; i < count; i++) used.Add(await UdpRequestAsync());
+        return used;
+    }
+
+    /// <summary>Sends one packet through mihomo's SOCKS5 UDP support, from a new socket so it counts as a new flow.</summary>
+    private async Task<string> UdpRequestAsync()
+    {
+        using var control = new TcpClient();
+        await control.ConnectAsync(IPAddress.Loopback, _proxyPort);
+        var s = control.GetStream();
+        await s.WriteAsync(new byte[] { 5, 1, 0, 5, 3, 0, 1, 0, 0, 0, 0, 0, 0 });
+        var reply = new byte[12];
+        await s.ReadExactlyAsync(reply);
+        Assert.Equal(0, reply[3]);
+        var relay = new IPEndPoint(IPAddress.Loopback, reply[10] << 8 | reply[11]);
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var host = "udp.test"u8.ToArray();
+        byte[] packet = [0, 0, 0, 3, (byte)host.Length, .. host, (byte)(_mainUdp.Port >> 8), (byte)_mainUdp.Port, .. "hello"u8];
+        await udp.SendAsync(packet, relay);
+        using var timeout = new CancellationTokenSource(3000);
+        try
+        {
+            var answer = (await udp.ReceiveAsync(timeout.Token)).Buffer;
+            // Skip the SOCKS UDP header: 3 bytes, then the address.
+            var start = answer[3] switch { 1 => 10, 4 => 22, _ => 7 + answer[4] };
+            return System.Text.Encoding.ASCII.GetString(answer, start, answer.Length - start);
+        }
+        catch (OperationCanceledException) { return "no reply"; }
     }
 
     [Fact]
@@ -147,7 +228,7 @@ public sealed class EngineTests : IAsyncLifetime
                     new Settings { Mode = mode, PhoneSource = source, MainShare = 3 },
                     new EngineContext
                     {
-                        ControllerPort = 1, Secret = "x", PhoneProxyPort = 2,
+                        ControllerPort = 1, Secret = "x", PhoneProxyPort = 2, PhoneUdp = mode != BalanceMode.MainOnly,
                         Main = new Adapter("Ethernet \"2\"", "", false, ["192.168.1.1", "2001:db8::1"]),
                     }));
                 // Checks the file without starting anything.
