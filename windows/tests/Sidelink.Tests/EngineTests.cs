@@ -126,8 +126,7 @@ public sealed class EngineTests : IAsyncLifetime
     [Fact]
     public async Task Reports_when_mihomo_dies()
     {
-        foreach (var p in Process.GetProcessesByName("mihomo").Where(p => p.MainModule?.FileName == FindMihomo()))
-            if (ParentStarted(p)) p.Kill();
+        foreach (var p in Process.GetProcessesByName("mihomo").Where(IsOurs)) p.Kill();
         await WaitAsync(() => _engine.Status is { State: EngineState.Off, Error: not null }, "the crash to be noticed");
     }
 
@@ -267,8 +266,16 @@ public sealed class EngineTests : IAsyncLifetime
     }
 
     // Only ever touch the mihomo this test started, never one the user is running.
-    private bool ParentStarted(Process p) =>
-        p.StartTime >= Process.GetCurrentProcess().StartTime && File.Exists(Path.Combine(_dir, "config.yaml"));
+    // One the user runs as administrator cannot even be inspected, which also rules it out.
+    private bool IsOurs(Process p)
+    {
+        try
+        {
+            return p.MainModule?.FileName == FindMihomo()
+                && p.StartTime >= Process.GetCurrentProcess().StartTime && File.Exists(Path.Combine(_dir, "config.yaml"));
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
 
     private static string FindMihomo()
     {

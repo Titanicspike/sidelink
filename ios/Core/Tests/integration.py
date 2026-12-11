@@ -269,7 +269,7 @@ def test_udp_over_tcp():
         s.sendall(ss_address("sp.v2.udp-over-tcp.arpa", 0) + b"\x00" + ss_address("0.0.0.0", 0))
         for host, want in (("127.0.0.1", [v4]), ("::1", [v6]), ("localhost", [v4, v6])):
             for i in range(20):
-                payload = f"{host} {i}".encode() * (1 + i * 50)
+                payload = f"{host} {i}".encode() * (1 + i * 5)  # Up to about 1,200 bytes, like real packets.
                 s.sendall(uot_address(host, port) + struct.pack(">H", len(payload)) + payload)
                 address, data = read_uot(s, connected=False)
                 assert data == b"echo:" + payload, (host, i, data[:40])
