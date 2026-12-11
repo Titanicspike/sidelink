@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iOS app
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the proxy
+        working-directory: ios/Core
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/build.log") 2>&1
+          swift test
+          swift build -c release --product sidelink-proxy
+          python3 Tests/integration.py "$(swift build -c release --show-bin-path)/sidelink-proxy"
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          exec > >(tee -a "$RUNNER_TEMP/build.log") 2>&1
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Sidelink.xcodeproj -scheme Sidelink -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Package the ipa
+        working-directory: ios
+        run: |
+          app=DerivedData/Build/Products/Release-iphoneos/Sidelink.app
+          plutil -p "$app/Info.plist"
+          test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.titanicspike.sidelink
+          lipo -archs "$app/Sidelink" | grep -qx arm64
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry Sidelink.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sidelink-iOS
+          path: ios/Sidelink.ipa
+          if-no-files-found: error
+
+      # Puts the cause on the run's summary page, without digging through the log.
+      - name: Summarise errors
+        if: failure()
+        run: |
+          lines=$(grep -E 'error:|FAIL|failed|^ok ' "$RUNNER_TEMP/build.log" | sort -u | head -40)
+          lines="${lines//'%'/%25}"
+          echo "::error title=Build errors::${lines//$'\n'/%0A}"
+
+  windows:
+    name: Windows tools
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test
+        working-directory: windows
+      - run: >-
+          dotnet publish src/Sidelink.Cli -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -o ../dist
+        working-directory: windows
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sidelink-Windows
+          path: dist/sidelink.exe
+          if-no-files-found: error

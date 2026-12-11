@@ -1,0 +1,31 @@
+name: Sidelink
+options:
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  SidelinkCore:
+    path: Core
+targets:
+  Sidelink:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: SidelinkCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Sidelink
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        # No entitlements and no team: Sideloadly signs the app with your own Apple ID.
+        PRODUCT_BUNDLE_IDENTIFIER: com.titanicspike.sidelink
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"

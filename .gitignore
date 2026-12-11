@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+.build/
+DerivedData/
+*.xcodeproj/
+*.ipa
+/dist/
+TestResults/
+.DS_Store
+.claude/
+ios/App/Info.plist

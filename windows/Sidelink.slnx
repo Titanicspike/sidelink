@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sidelink.Cli/Sidelink.Cli.csproj" />
+    <Project Path="src/Sidelink.Core/Sidelink.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sidelink.Tests/Sidelink.Tests.csproj" />
+  </Folder>
+</Solution>
