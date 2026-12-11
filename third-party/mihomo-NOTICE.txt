@@ -1,0 +1,5 @@
+Sidelink for Windows comes with mihomo v1.19.34, an unmodified copy of the official Windows build
+(mihomo-windows-amd64-compatible). It runs as a separate program.
+
+mihomo is licensed under the GNU General Public License, version 3. The licence is in mihomo-LICENSE.txt.
+Source code: https://github.com/MetaCubeX/mihomo/tree/v1.19.34

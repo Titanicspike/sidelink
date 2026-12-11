@@ -65,7 +65,7 @@ jobs:
           echo "::error title=Build errors::${lines//$'\n'/%0A}"
 
   windows:
-    name: Windows tools
+    name: Windows app
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -73,15 +73,23 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test
+      - name: Get mihomo
+        run: windows/get-mihomo.ps1
+      - name: Test
         working-directory: windows
-      - run: >-
-          dotnet publish src/Sidelink.Cli -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none
-          -o ../dist
+        run: dotnet test --logger "console;verbosity=normal"
+      - name: Package
         working-directory: windows
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($project in 'Sidelink.App', 'Sidelink.Cli') {
+            dotnet publish "src/$project" -c Release -r win-x64 --self-contained `
+              -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o ../dist
+          }
+          Copy-Item ../third-party/* ../dist
+          foreach ($file in 'Sidelink.exe', 'sidelink-cli.exe', 'mihomo.exe') { Get-Item "../dist/$file" }
       - uses: actions/upload-artifact@v7
         with:
           name: Sidelink-Windows
-          path: dist/sidelink.exe
+          path: dist
           if-no-files-found: error

@@ -11,3 +11,4 @@ TestResults/
 .DS_Store
 .claude/
 ios/App/Info.plist
+windows/vendor/

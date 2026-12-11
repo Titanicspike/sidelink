@@ -1,25 +1,32 @@
 # Sidelink
 
-Use an iPhone's cellular connection as a second internet source for a Windows 11 PC, over the USB-C cable.
+Use an iPhone's cellular connection as a second internet source for a Windows 11 PC, over the USB-C cable, and
+balance traffic between it and your normal Ethernet or Wi-Fi.
 
-**Work in progress.** Stage 1, the link between the iPhone and the PC, is ready to test. Load balancing comes next.
+**Work in progress.** The balancing is tested, but the system-wide tunnel and Personal Hotspot have not been yet.
 
 ```
-PC program -> 127.0.0.1:10800 -> sidelink.exe -> Apple USB service -> cable -> Sidelink on iPhone -> cellular
+                                  ┌─ Ethernet or Wi-Fi ──────────────────────────────────────── internet
+programs ─ Sidelink tunnel ─ mihomo
+                                  └─ Sidelink.exe ─ Apple USB service ─ cable ─ iPhone app ─ cellular
 ```
 
 - `ios/` is the iPhone app: a SOCKS5 proxy whose outbound connections may only use cellular. It listens on
   the phone's loopback address, so other devices on your Wi-Fi cannot reach it.
-- `windows/` is the PC side: it talks to Apple's USB service directly, so `iproxy` is not needed.
+- `windows/` is the PC side: a tray app that forwards to the phone and runs
+  [mihomo](https://github.com/MetaCubeX/mihomo), which does the balancing.
+
+Balancing works per connection. One download stays on one link and does not get faster, but several at once can
+use both links together.
 
 Check your carrier's terms first. Some plans limit this kind of use.
 
-## Try stage 1
+## Set up
 
 ### 1. Get the builds
 
-Open the latest successful run under **Actions > Build** and download both artifacts (you must be signed in
-to GitHub). Unzip them to get `Sidelink.ipa` and `sidelink.exe`.
+Open the latest successful run under **Actions > Build** and download both artifacts (you must be signed in to
+GitHub). Unzip them. Keep the files from `Sidelink-Windows` together in one folder.
 
 ### 2. Install the app on the iPhone
 
@@ -34,38 +41,61 @@ to GitHub). Unzip them to get `Sidelink.ipa` and `sidelink.exe`.
 
 With a free Apple ID the app stops opening after 7 days. Install it again the same way to renew it.
 
-### 3. Test the link
+### 3. Run it on the PC
 
-With the app open and the phone plugged in, in PowerShell:
+1. Turn off any VPN. Tailscale is fine unless it uses an exit node.
+2. Start `Sidelink.exe` and accept the administrator prompt. It needs this to add its network adapter and routes.
+   The program is not signed, so Windows may warn about it first.
+3. Wait for both dots to light up, then press **Turn on**.
 
-```powershell
-.\sidelink.exe doctor
-```
+Closing the window leaves Sidelink running in the tray. Right-click the tray icon to switch modes or exit. Turning
+it off, exiting or a crash all remove the adapter and routes.
 
-It checks each step in turn and shows the phone's public IP next to the PC's own. To test with `curl`, leave
-this running in one window:
+## Settings
 
-```powershell
-.\sidelink.exe forward
-```
-
-and run this in another:
-
-```powershell
-curl.exe --socks5-hostname 127.0.0.1:10800 https://www.cloudflare.com/cdn-cgi/trace
-```
-
-The `ip=` line should be your carrier's address. `.\sidelink.exe speed` measures speed and uses 25 MB of data.
-
-## If something fails
-
-| `doctor` says | Try |
+| Setting | What it does |
 |---|---|
-| Cannot reach Apple Mobile Device Service | Install iTunes or Apple Devices, then restart the PC |
-| No iPhone found over USB | Unlock the phone, tap **Trust**, or try another cable or port |
-| Cannot reach the app on phone port 47080 | Open Sidelink, turn sharing on, and check that the port matches |
-| It did not answer like Sidelink | Another app may be using the port. Change it in Sidelink and add `--phone-port` with the same number |
-| The phone could not reach the internet over cellular | Check signal, **Cellular Data**, and that Sidelink is allowed under **Settings > Cellular** |
+| Balance by site | Each site stays on one connection. The safe choice for browsing |
+| Balance every connection | Connections take turns. Better for download managers, but some sites sign you out when your address changes |
+| Main connection only / Phone only | Uses one link. Your local network always stays on the main one |
+| Share | How many connections each link gets. With a 300 Mbps line and a 100 Mbps phone, try 3 to 1 |
+| iPhone through | *Sidelink app*, or *Personal Hotspot over USB* if your plan includes hotspot. With hotspot, the iPhone app is not needed |
+| Block QUIC | Makes browsers use TCP, the only kind of traffic the app can carry |
+
+If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
+failed link are lost.
+
+The app carries TCP only, so games, calls and other UDP traffic use the main connection. In *Phone only* mode they
+are blocked rather than sent the wrong way.
+
+## Check that both links are used
+
+Choose **Balance every connection**, turn Sidelink on and run this in PowerShell:
+
+```powershell
+1..6 | % { curl.exe -s https://www.cloudflare.com/cdn-cgi/trace | sls '^ip=' }
+```
+
+You should see two kinds of address: your home line's and your carrier's. The window also shows live speed and
+connections for each link. For a speed comparison, use a test that opens several connections, and run it in each
+mode.
+
+## If something goes wrong
+
+| Problem | Try |
+|---|---|
+| iPhone: *Not plugged in* | Unlock the phone and tap **Trust**, try another cable or port, or install iTunes or Apple Devices and restart the PC |
+| iPhone: *Open Sidelink on the iPhone* | Open the app, turn sharing on, and check that the port matches |
+| iPhone: *No cellular signal* | Check **Cellular Data**, and that Sidelink is allowed under **Settings > Cellular** |
+| *no internet* next to a link | That link failed its last check. Sidelink avoids it until it recovers |
+| A site keeps signing you out | Use **Balance by site** |
+| It does not turn on | Close other VPN or proxy programs and try again. The message shows the cause |
+| *mihomo.exe is not the expected version* | Antivirus or an update changed the file. Download the artifact again |
+| No internet after a crash | Restart the PC, which clears anything left behind |
+
+`sidelink-cli.exe` tests the phone link by itself, without changing any network settings. `doctor` checks every
+step from the PC to the internet, `speed` measures the phone (25 MB of data), and `forward` opens the phone's proxy
+at `127.0.0.1:10800` for use with `curl --socks5-hostname`.
 
 ## Staying connected in the background
 
@@ -75,4 +105,8 @@ is to keep Sidelink open and tap **Dim screen**.
 
 ## Building
 
-CI builds both parts. The Windows side also builds locally with the .NET 10 SDK: `dotnet test` in `windows/`.
+CI builds both parts. The Windows side also builds locally with the .NET 10 SDK. In `windows/`, run
+`.\get-mihomo.ps1` once, which downloads mihomo and checks its hash, then `dotnet test`. To try the app without the
+tunnel or administrator rights, run `Sidelink.exe --no-tunnel 28974`, which opens a proxy on that port instead.
+
+mihomo is a separate program under the GPL-3.0. See `third-party/`.

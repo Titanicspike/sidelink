@@ -37,12 +37,12 @@ try
         case "speed": return await SpeedAsync();
         default:
             Console.WriteLine($"""
-                sidelink - use an iPhone's cellular connection over USB
+                sidelink-cli - test an iPhone's cellular connection over USB
 
-                  sidelink devices    List iPhones attached by cable
-                  sidelink doctor     Check every step from this PC to the internet via the phone
-                  sidelink forward    Open the phone's SOCKS5 proxy at 127.0.0.1:{DefaultLocalPort} until Ctrl+C
-                  sidelink speed      Download test through the phone (uses cellular data)
+                  sidelink-cli devices    List iPhones attached by cable
+                  sidelink-cli doctor     Check every step from this PC to the internet via the phone
+                  sidelink-cli forward    Open the phone's SOCKS5 proxy at 127.0.0.1:{DefaultLocalPort} until Ctrl+C
+                  sidelink-cli speed      Download test through the phone (uses cellular data)
 
                 Options:
                   --local-port N      Port on this PC       (default {DefaultLocalPort})

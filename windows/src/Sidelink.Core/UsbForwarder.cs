@@ -24,6 +24,8 @@ public sealed class UsbForwarder(UsbMux mux, int localPort, int devicePort, Time
     private long _bytesUp, _bytesDown;
     private int _active;
 
+    /// <summary>The port on the phone. A change applies to new connections.</summary>
+    public int DevicePort { get; set; } = devicePort;
     public UsbDevice? Device { get { lock (_lock) return _device; } }
     public long BytesUp => Interlocked.Read(ref _bytesUp);
     public long BytesDown => Interlocked.Read(ref _bytesDown);
@@ -93,7 +95,7 @@ public sealed class UsbForwarder(UsbMux mux, int localPort, int devicePort, Time
         {
             using var _ = client;
             client.NoDelay = true;
-            using var phone = await mux.ConnectAsync(device.DeviceId, devicePort, ct);
+            using var phone = await mux.ConnectAsync(device.DeviceId, DevicePort, ct);
             await RelayAsync(client, phone, ct);
         }
         catch (UsbMuxException e) { Error?.Invoke(e.Message); }
