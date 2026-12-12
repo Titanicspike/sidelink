@@ -48,6 +48,9 @@ With a free Apple ID the app stops opening after 7 days. Install it again the sa
    The program is not signed, so Windows may warn about it first.
 3. Wait for both dots to light up, then press **Turn on**.
 
+Tick **Start with Windows and turn on** to have Sidelink start in the tray and turn itself on when you sign in. It
+is a Task Scheduler task named *Sidelink*, so there is no administrator prompt at sign-in.
+
 Closing the window leaves Sidelink running in the tray. Right-click the tray icon to switch modes or exit. Turning
 it off, exiting or a crash all remove the adapter and routes.
 
@@ -60,6 +63,7 @@ it off, exiting or a crash all remove the adapter and routes.
 | Main connection only / Phone only | Uses one link. Your local network always stays on the main one |
 | Share | How many connections each link gets. With a 300 Mbps line and a 100 Mbps phone, try 3 to 1 |
 | Sites, programs | Three lists, described below |
+| Start with Windows and turn on | Starts Sidelink in the tray at sign-in and turns it on |
 | iPhone through | *Sidelink app*, or *Personal Hotspot over USB* if your plan includes hotspot. With hotspot, the iPhone app is not needed |
 
 If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
@@ -133,6 +137,21 @@ on your side can change.
 
 Other download managers work the same way once their program name is on the list. Free Download Manager, aria2,
 Internet Download Manager and qBittorrent already are.
+
+### pip
+
+pip downloads each file over one connection, so a large package stays on one link. `sidelink-pip.py`, next to
+`Sidelink.exe`, runs pip with large files split into pieces over eight connections. Use it in place of
+`python -m pip`, with the Python you want to install into:
+
+```powershell
+python sidelink-pip.py install torch
+```
+
+Everything after the script name goes to pip, so `-r requirements.txt`, `--index-url` and the rest work as usual.
+It runs a small mirror on this PC and points pip at it. pip still checks every file's hash, and its cache keeps
+working. Files under 8 MB come in one piece, so it helps most with large packages: a 121 MB torch wheel downloaded
+in 8–9 s instead of 17–19 s with pip alone.
 
 ## Check that both links are used
 

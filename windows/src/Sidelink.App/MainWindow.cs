@@ -30,13 +30,15 @@ internal sealed class MainWindow : Form
     private readonly NumericUpDown _mainShare = Number(1, 8), _phoneShare = Number(1, 8), _phonePort = Number(1024, 65535);
     private readonly Button _sites = new() { Text = "Edit…", AutoSize = true, Margin = new Padding(0, 3, 6, 3) };
     private readonly Label _sitesSummary = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = SystemColors.GrayText };
+    private readonly CheckBox _startWithWindows = new() { Text = "Start with Windows and turn on", AutoSize = true, Margin = new Padding(3, 8, 3, 0) };
+    private readonly bool _startHidden;
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _trayToggle = new(), _trayMode = new("Mode");
     private readonly Icon _onIcon = DrawIcon(MainColor, PhoneColor), _offIcon = DrawIcon(Color.Gray, Color.Gray);
 
-    public MainWindow(Engine engine, Settings settings, string settingsPath)
+    public MainWindow(Engine engine, Settings settings, string settingsPath, bool startHidden, bool canStartWithWindows)
     {
-        (_engine, _settings, _settingsPath, _status) = (engine, settings, settingsPath, engine.Status);
+        (_engine, _settings, _settingsPath, _status, _startHidden) = (engine, settings, settingsPath, engine.Status, startHidden);
         Text = "Sidelink";
         Icon = _onIcon;
         Font = new Font("Segoe UI", 9.75f);
@@ -73,6 +75,56 @@ internal sealed class MainWindow : Form
         foreach (var n in new[] { _mainShare, _phoneShare, _phonePort }) n.ValueChanged += (_, _) => SettingsChanged();
         _engine.StatusChanged += OnStatusChanged;
         ShowStatus(_status);
+
+        _startWithWindows.Enabled = canStartWithWindows; // Not in the development mode, which has no tunnel.
+        _startWithWindows.Checked = canStartWithWindows && StartupTask.IsEnabled();
+        if (_startWithWindows.Checked)
+        {
+            try { StartupTask.Enable(); } // Keeps the task pointing at this copy of the program.
+            catch (InvalidOperationException) { }
+        }
+        _startWithWindows.CheckedChanged += (_, _) => StartWithWindowsChanged();
+
+        if (startHidden)
+        {
+            _ = Handle; // Lets status updates arrive before the window is ever shown.
+            BeginInvoke(Toggle);
+        }
+    }
+
+    private bool _shownOnce;
+
+    protected override void SetVisibleCore(bool value)
+    {
+        // Application.Run shows the window; at sign-in it should stay in the tray instead.
+        if (_startHidden && !_shownOnce && value)
+        {
+            _shownOnce = true;
+            base.SetVisibleCore(false);
+            return;
+        }
+        _shownOnce = true;
+        base.SetVisibleCore(value);
+    }
+
+    private bool _settingStartup;
+
+    private void StartWithWindowsChanged()
+    {
+        if (_settingStartup) return;
+        try
+        {
+            if (_startWithWindows.Checked) StartupTask.Enable();
+            else StartupTask.Disable();
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            ShowError(e.Message);
+            // Shows what is really set up.
+            _settingStartup = true;
+            _startWithWindows.Checked = StartupTask.IsEnabled();
+            _settingStartup = false;
+        }
     }
 
     private void BuildLayout()
@@ -106,6 +158,8 @@ internal sealed class MainWindow : Form
         var sites = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
         sites.Controls.AddRange([_sites, _sitesSummary]);
         Row("Sites, programs", sites);
+        fields.Controls.Add(_startWithWindows);
+        fields.SetColumnSpan(_startWithWindows, 2);
         _sites.AccessibleName = "Edit sites and programs";
 
         _modeHelp.MaximumSize = new Size(width - Px(140), 0);

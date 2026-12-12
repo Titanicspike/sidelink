@@ -87,6 +87,7 @@ jobs:
               -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o ../dist
           }
           Copy-Item ../third-party/* ../dist
+          Copy-Item ../tools/sidelink-pip.py ../dist
           foreach ($file in 'Sidelink.exe', 'sidelink-cli.exe', 'mihomo.exe') { Get-Item "../dist/$file" }
       - uses: actions/upload-artifact@v7
         with:

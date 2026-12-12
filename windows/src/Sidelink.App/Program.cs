@@ -14,13 +14,18 @@ internal static class Program
 
         // For development: runs everything except the tunnel, so it needs no administrator rights
         // and only programs told to use the proxy on this port are balanced.
-        int? proxyPort = args is ["--no-tunnel", var text] && int.TryParse(text, out var port) ? port : null;
+        var noTunnel = Array.IndexOf(args, "--no-tunnel");
+        int? proxyPort = noTunnel >= 0 && noTunnel + 1 < args.Length && int.TryParse(args[noTunnel + 1], out var port) ? port : null;
+        // Started by the sign-in task: stay in the tray and turn on.
+        var atStartup = args.Contains(StartupTask.Argument);
 
         // Adding a network adapter and routes needs administrator rights. Asking once here means
         // turning Sidelink on and off later does not ask again.
         if (proxyPort is null && !Environment.IsPrivilegedProcess)
         {
-            try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" })?.Dispose(); }
+            var relaunch = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+            if (atStartup) relaunch.ArgumentList.Add(StartupTask.Argument);
+            try { Process.Start(relaunch)?.Dispose(); }
             catch (Win32Exception)
             {
                 MessageBox.Show("Sidelink needs administrator rights to route traffic over two connections.",
@@ -45,11 +50,11 @@ internal static class Program
         var engine = new Engine(new EngineOptions
         {
             MihomoPath = Path.Combine(AppContext.BaseDirectory, "mihomo.exe"),
-            WorkDir = Path.Combine(folder, "engine"),
+            WorkDir = Path.Combine(folder, proxyPort is null ? "engine" : "engine-dev"), // Keeps a development copy away from the real one.
             Customize = c => proxyPort is null ? c : c with { UseTun = false, MixedPort = proxyPort },
         }, settings);
 
-        using var window = new MainWindow(engine, settings, settingsPath);
+        using var window = new MainWindow(engine, settings, settingsPath, atStartup, canStartWithWindows: proxyPort is null);
         var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.ShowFromAnyThread(), null, -1, false);
         Application.Run(window);
         wait.Unregister(null);
