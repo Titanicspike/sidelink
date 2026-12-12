@@ -65,6 +65,13 @@ it off, exiting or a crash all remove the adapter and routes.
 If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
 failed link are lost.
 
+Both kinds of traffic are balanced: TCP (web pages, downloads) and UDP (QUIC, games, calls). Each UDP flow, such
+as one game session, stays on one link. Your local network and Tailscale always use the main connection.
+
+Versions of the iPhone app before 0.2 carry TCP only. With one of those, UDP uses the main connection, QUIC is
+blocked while balancing so browsers fall back to TCP, and *Phone only* blocks UDP rather than send it the wrong
+way. The window says *update the app to carry UDP* when this applies.
+
 ### Sites and programs
 
 While balancing, three lists override the mode. Press **Edit…** next to *Sites, programs* to change them.
@@ -90,16 +97,42 @@ not changed follow the built-in ones as they improve in later versions.
 A download only goes faster if it opens several connections. Steam, most launchers, `hf download` and download
 managers do. A browser downloads each file over one connection, so it stays on one link.
 
-To make browser downloads use both links, install a download manager such as AB Download Manager (`winget install amir1376.ABDownloadManager`) with its
-browser extension, and set it to 8 or more connections per download. The browser then hands downloads to it, and
-the download programs list does the rest.
+To make browser downloads use both links, hand them to a download manager. See below.
 
-Both kinds of traffic are balanced: TCP (web pages, downloads) and UDP (QUIC, games, calls). Each UDP flow, such
-as one game session, stays on one link. Your local network and Tailscale always use the main connection.
+### Browser downloads with AB Download Manager
 
-Versions of the iPhone app before 0.2 carry TCP only. With one of those, UDP uses the main connection, QUIC is
-blocked while balancing so browsers fall back to TCP, and *Phone only* blocks UDP rather than send it the wrong
-way. The window says *update the app to carry UDP* when this applies.
+A browser fetches each file over one connection. [AB Download Manager](https://github.com/amir1376/ab-download-manager)
+(free and open source) splits each file into parts, and it is on the download programs list, so the parts spread
+over both links in any balancing mode.
+
+1. Install it:
+
+   ```powershell
+   winget install amir1376.ABDownloadManager
+   ```
+
+   Or download it from the project's [releases page](https://github.com/amir1376/ab-download-manager/releases/latest).
+2. Install the browser extension: [Firefox](https://addons.mozilla.org/firefox/addon/ab-download-manager/) or
+   [Chrome](https://chromewebstore.google.com/detail/bbobopahenonfdgjgaleledndnnfhooj). Restart the browser
+   afterwards.
+3. In the app's settings, set the number of connections per download (threads) to 8 or more.
+4. Still in the settings, add file types to the list it captures. It only takes over links that end in one of them,
+   so a model or an iPhone app would otherwise stay in the browser. A list that covers most large downloads:
+
+   ```
+   zip rar 7z iso tar gz exe msi deb jar apk bin mp3 aac pdf mp4 3gp avi mkv wav mpeg srt safetensors gguf pt pth ckpt onnx xz bz2 zst tgz cab img vhdx msix appx ipa mov webm m4a flac opus epub
+   ```
+
+5. Download something large. Both links in the Sidelink window should show speed.
+
+If a download is not captured, the link probably has no file type at the end (such as `/download?id=123`).
+Right-click it and choose the AB Download Manager option instead. If a site's downloads fail in the app, often
+because it needs you signed in, add it under *Ignored URL patterns* (for example `*drive.google.com*`) so the
+browser handles it. If a download stays on one link, the server is refusing to send files in parts, which nothing
+on your side can change.
+
+Other download managers work the same way once their program name is on the list. Free Download Manager, aria2,
+Internet Download Manager and qBittorrent already are.
 
 ## Check that both links are used
 
