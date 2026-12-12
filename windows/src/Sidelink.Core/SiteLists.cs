@@ -44,6 +44,36 @@ public static class SiteLists
         "steampowered.com", "steamcommunity.com", "github.com", "openai.com", "chatgpt.com", "claude.ai", "anthropic.com",
     ];
 
+    /// <summary>
+    /// Download managers, which split files into parts. Each part is its own connection, so they gain the most
+    /// from both links. Motrix runs aria2 underneath, so aria2c.exe covers it.
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultDownloadApps = ["fdm.exe", "aria2c.exe", "IDMan.exe", "qbittorrent.exe"];
+
+    /// <summary>Reads one program per line: a name such as fdm.exe, or a whole path to one.</summary>
+    public static (IReadOnlyList<string> Apps, IReadOnlyList<string> Rejected) ParseApps(string text)
+    {
+        var apps = new List<string>();
+        var rejected = new List<string>();
+        foreach (var entry in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (NormalizeApp(entry) is not { } app) rejected.Add(entry);
+            else if (!apps.Contains(app, StringComparer.OrdinalIgnoreCase)) apps.Add(app);
+        }
+        return (apps, rejected);
+    }
+
+    /// <summary>"C:\Tools\aria2c" becomes "aria2c.exe". Null if it cannot be a program name.</summary>
+    public static string? NormalizeApp(string? entry)
+    {
+        var name = (entry ?? "").Trim().Trim('"');
+        name = name[(name.LastIndexOfAny(['\\', '/']) + 1)..].Trim();
+        if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name += ".exe";
+        // Commas and brackets have a meaning in the rules, so only plain names get through.
+        var valid = name.Length is > 4 and <= 128 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or ' ' or '+');
+        return valid ? name : null;
+    }
+
     /// <summary>Reads one site per line. Accepts whole web addresses, and reports what it cannot use.</summary>
     public static (IReadOnlyList<string> Sites, IReadOnlyList<string> Rejected) Parse(string text)
     {

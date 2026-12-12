@@ -105,8 +105,8 @@ internal sealed class MainWindow : Form
         Row("iPhone port", _phonePort);
         var sites = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
         sites.Controls.AddRange([_sites, _sitesSummary]);
-        Row("Special sites", sites);
-        _sites.AccessibleName = "Edit special sites";
+        Row("Sites, programs", sites);
+        _sites.AccessibleName = "Edit sites and programs";
 
         _modeHelp.MaximumSize = new Size(width - Px(140), 0);
         _warning.MaximumSize = new Size(width, 0);
@@ -158,7 +158,7 @@ internal sealed class MainWindow : Form
     {
         using var dialog = new SitesDialog(_settings);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        _settings = _settings with { DownloadSites = dialog.DownloadSites, AccountSites = dialog.AccountSites };
+        _settings = _settings with { DownloadSites = dialog.DownloadSites, AccountSites = dialog.AccountSites, DownloadApps = dialog.DownloadApps };
         SettingsChanged();
     }
 
@@ -192,7 +192,8 @@ internal sealed class MainWindow : Form
         _phonePort.Enabled = _settings.PhoneSource == PhoneSource.App;
         var downloads = (_settings.DownloadSites ?? SiteLists.DefaultDownloads).Count;
         var accounts = (_settings.AccountSites ?? SiteLists.DefaultAccounts).Count;
-        _sitesSummary.Text = $"{downloads} download, {accounts} account" + (balancing ? "" : " (not used in this mode)");
+        var apps = (_settings.DownloadApps ?? SiteLists.DefaultDownloadApps).Count;
+        _sitesSummary.Text = $"{downloads} download, {accounts} account, {apps} programs" + (balancing ? "" : " (not used now)");
         ShowTrayMode();
     }
 

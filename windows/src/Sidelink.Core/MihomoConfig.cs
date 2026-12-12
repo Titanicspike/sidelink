@@ -187,6 +187,9 @@ public static class MihomoConfig
             },
             ["rules"] = PrivateRanges.Select(r => $"{(r.Contains(':') ? "IP-CIDR6" : "IP-CIDR")},{r},{Main},no-resolve")
                 .Append($"PROCESS-NAME,tailscaled.exe,{Main}")
+                // Cleaned up again here, because a stray comma or bracket would change the meaning of a rule.
+                .Concat((s.DownloadApps ?? SiteLists.DefaultDownloadApps).Select(SiteLists.NormalizeApp).OfType<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Select(a => $"AND,((NETWORK,TCP),(PROCESS-NAME,{a})),{DownloadGroup}"))
                 .Concat(SiteRules(s))
                 .Append($"AND,((NETWORK,UDP),(DST-PORT,443)),{QuicGroup}")
                 .Append($"NETWORK,UDP,{UdpGroup}")
@@ -213,15 +216,20 @@ public static class MihomoConfig
         };
     }
 
+    // Download programs come before the site lists: someone who hands a download to one wants it fast,
+    // even from a site on the account list.
+
     /// <summary>Rules for the two site lists. The most specific name wins, and accounts win a tie.</summary>
     private static IEnumerable<string> SiteRules(Settings s)
     {
-        var accounts = (s.AccountSites ?? SiteLists.DefaultAccounts).Select(d => (Site: d, Download: false));
-        var downloads = (s.DownloadSites ?? SiteLists.DefaultDownloads).Select(d => (Site: d, Download: true));
+        var accounts = Clean(s.AccountSites ?? SiteLists.DefaultAccounts).Select(d => (Site: d, Download: false));
+        var downloads = Clean(s.DownloadSites ?? SiteLists.DefaultDownloads).Select(d => (Site: d, Download: true));
         return accounts.Concat(downloads).OrderByDescending(r => r.Site.Length).Select(r => r.Download
             // TCP only: a UDP download is a single flow, which the ordinary rules handle.
             ? $"AND,((NETWORK,TCP),(DOMAIN-SUFFIX,{r.Site})),{DownloadGroup}"
             : $"DOMAIN-SUFFIX,{r.Site},{AccountGroup}");
+
+        static IEnumerable<string> Clean(IEnumerable<string> sites) => sites.Select(SiteLists.Normalize).OfType<string>().Distinct();
     }
 
     /// <summary>Which link a connection used, given its outbound's name.</summary>

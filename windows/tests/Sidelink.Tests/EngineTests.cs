@@ -99,6 +99,29 @@ public sealed class EngineTests : IAsyncLifetime
         Assert.All(await RequestsAsync(_ => "a.files.test", 4), u => Assert.Equal("main", u));
     }
 
+    [Fact]
+    public async Task Download_programs_take_turns_on_any_site()
+    {
+        // The requests come from this test process, so naming it makes it a download program.
+        var self = Environment.ProcessPath!;
+        var lists = Settings with { Mode = BalanceMode.PerSite, AccountSites = ["shop.test"], DownloadApps = [self] };
+        await _engine.ApplyAsync(lists);
+        Assert.Equal(5, (await RequestsAsync(_ => "one.test", 10)).Count(u => u == "phone"));
+        Assert.Equal(5, (await RequestsAsync(_ => "shop.test", 10)).Count(u => u == "phone")); // Beats the account list.
+        await _engine.ApplyAsync(lists with { DownloadApps = ["something-else.exe"] });
+        Assert.Single((await RequestsAsync(_ => "one.test", 6)).Distinct()); // Back to one link per site.
+        Assert.All(await RequestsAsync(_ => "shop.test", 4), u => Assert.Equal("main", u));
+    }
+
+    [Theory]
+    [InlineData("fdm.exe", "fdm.exe")]
+    [InlineData(@"C:\Program Files\Softdeluxe\Free Download Manager\fdm.exe", "fdm.exe")]
+    [InlineData("aria2c", "aria2c.exe")]
+    [InlineData("\"My App.exe\"", "My App.exe")]
+    [InlineData("bad,(name).exe", null)]
+    [InlineData("", null)]
+    public void Program_names_are_cleaned_up(string entry, string? expected) => Assert.Equal(expected, SiteLists.NormalizeApp(entry));
+
     [Theory]
     [InlineData("https://www.Example.com/some/page?x=1", "example.com")]
     [InlineData("*.cdn.example.com", "cdn.example.com")]
@@ -265,7 +288,7 @@ public sealed class EngineTests : IAsyncLifetime
             {
                 var path = Path.Combine(_dir, $"{source}-{mode}.yaml");
                 await File.WriteAllTextAsync(path, MihomoConfig.Build(
-                    new Settings { Mode = mode, PhoneSource = source, MainShare = 3 },
+                    new Settings { Mode = mode, PhoneSource = source, MainShare = 3, DownloadApps = ["fdm.exe", "My App+.exe"] },
                     new EngineContext
                     {
                         ControllerPort = 1, Secret = "x", PhoneProxyPort = 2, PhoneUdp = mode != BalanceMode.MainOnly,

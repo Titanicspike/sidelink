@@ -59,15 +59,21 @@ it off, exiting or a crash all remove the adapter and routes.
 | Balance every connection | Connections take turns. Faster for downloads; account sites still stay on the main connection |
 | Main connection only / Phone only | Uses one link. Your local network always stays on the main one |
 | Share | How many connections each link gets. With a 300 Mbps line and a 100 Mbps phone, try 3 to 1 |
-| Special sites | Two lists, described below |
+| Sites, programs | Three lists, described below |
 | iPhone through | *Sidelink app*, or *Personal Hotspot over USB* if your plan includes hotspot. With hotspot, the iPhone app is not needed |
 
 If a link fails, new connections move to the other one within about 15 seconds. Connections already open on the
 failed link are lost.
 
-### Special sites
+### Sites and programs
 
-While balancing, two lists override the mode. Press **Edit…** next to *Special sites* to change them.
+While balancing, three lists override the mode. Press **Edit…** next to *Sites, programs* to change them.
+
+- **Download programs**: everything these programs download uses both connections, from any site and in either
+  balancing mode. The built-in list has Free Download Manager (`fdm.exe`), aria2 (`aria2c.exe`, which Motrix also
+  uses), Internet Download Manager (`IDMan.exe`) and qBittorrent. Add others by the name Task Manager shows under
+  **Details**; a pasted path works too. This list comes first, so a download handed to one of these programs uses
+  both links even from an account site.
 
 - **Download sites** always use both connections, even in *Balance by site*. The built-in list covers the file
   servers of Steam (including the Steam cache in Comcast's network), Epic, GOG, Xbox, Battle.net, EA, Riot, Hugging Face, GitHub releases, PyPI, PyTorch, Docker,
@@ -82,7 +88,11 @@ while the Steam store stays on one. You can paste whole web addresses; Sidelink 
 not changed follow the built-in ones as they improve in later versions.
 
 A download only goes faster if it opens several connections. Steam, most launchers, `hf download` and download
-managers do. A single file in a browser usually uses one connection, so it stays on one link.
+managers do. A browser downloads each file over one connection, so it stays on one link.
+
+To make browser downloads use both links, install a download manager such as Free Download Manager with its
+browser extension, and set it to 8 or more connections per download. The browser then hands downloads to it, and
+the download programs list does the rest.
 
 Both kinds of traffic are balanced: TCP (web pages, downloads) and UDP (QUIC, games, calls). Each UDP flow, such
 as one game session, stays on one link. Your local network and Tailscale always use the main connection.
