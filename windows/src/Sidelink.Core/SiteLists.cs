@@ -10,6 +10,8 @@ public static class SiteLists
     [
         // Steam
         "steamcontent.com", "cs.steampowered.com", "steampipe.akamaized.net", "steamcdn-a.akamaihd.net",
+        // Steam caches inside internet providers' networks, which Steam often prefers to its own servers
+        "steam-dns.top.comcast.net",
         // Other games
         "epicgames-download1.akamaized.net", "download.epicgames.com", "fastly-download.epicgames.com",
         "egdownload.fastly-edge.com", "gog-cdn-fastly.gog.com", "assets1.xboxlive.com", "blzddist1-a.akamaihd.net",

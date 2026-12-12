@@ -70,7 +70,7 @@ failed link are lost.
 While balancing, two lists override the mode. Press **Edit…** next to *Special sites* to change them.
 
 - **Download sites** always use both connections, even in *Balance by site*. The built-in list covers the file
-  servers of Steam, Epic, GOG, Xbox, Battle.net, EA, Riot, Hugging Face, GitHub releases, PyPI, PyTorch, Docker,
+  servers of Steam (including the Steam cache in Comcast's network), Epic, GOG, Xbox, Battle.net, EA, Riot, Hugging Face, GitHub releases, PyPI, PyTorch, Docker,
   NVIDIA drivers and Windows Update.
 - **Account sites** stay on the main connection, and move to the phone only while it is down. The built-in list
   covers Google and YouTube, Spotify, Discord, Netflix, Twitch, Zoom, Slack, FamilySearch, Ancestry, MyHeritage,
