@@ -70,7 +70,7 @@ failed link are lost.
 While balancing, three lists override the mode. Press **Edit…** next to *Sites, programs* to change them.
 
 - **Download programs**: everything these programs download uses both connections, from any site and in either
-  balancing mode. The built-in list has Free Download Manager (`fdm.exe`), aria2 (`aria2c.exe`, which Motrix also
+  balancing mode. The built-in list has AB Download Manager (`ABDownloadManager.exe`), Free Download Manager (`fdm.exe`), aria2 (`aria2c.exe`, which Motrix also
   uses), Internet Download Manager (`IDMan.exe`) and qBittorrent. Add others by the name Task Manager shows under
   **Details**; a pasted path works too. This list comes first, so a download handed to one of these programs uses
   both links even from an account site.
@@ -90,7 +90,7 @@ not changed follow the built-in ones as they improve in later versions.
 A download only goes faster if it opens several connections. Steam, most launchers, `hf download` and download
 managers do. A browser downloads each file over one connection, so it stays on one link.
 
-To make browser downloads use both links, install a download manager such as Free Download Manager with its
+To make browser downloads use both links, install a download manager such as AB Download Manager (`winget install amir1376.ABDownloadManager`) with its
 browser extension, and set it to 8 or more connections per download. The browser then hands downloads to it, and
 the download programs list does the rest.
 

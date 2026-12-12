@@ -48,7 +48,8 @@ public static class SiteLists
     /// Download managers, which split files into parts. Each part is its own connection, so they gain the most
     /// from both links. Motrix runs aria2 underneath, so aria2c.exe covers it.
     /// </summary>
-    public static readonly IReadOnlyList<string> DefaultDownloadApps = ["fdm.exe", "aria2c.exe", "IDMan.exe", "qbittorrent.exe"];
+    public static readonly IReadOnlyList<string> DefaultDownloadApps =
+        ["ABDownloadManager.exe", "fdm.exe", "aria2c.exe", "IDMan.exe", "qbittorrent.exe"];
 
     /// <summary>Reads one program per line: a name such as fdm.exe, or a whole path to one.</summary>
     public static (IReadOnlyList<string> Apps, IReadOnlyList<string> Rejected) ParseApps(string text)
