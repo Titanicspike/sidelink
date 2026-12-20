@@ -197,6 +197,7 @@ internal sealed class MainWindow : Form
 
     private void FillAdapters()
     {
+        FreezeWatchdog.Step = "listing network adapters";
         var wasLoading = _loading;
         _loading = true;
         var names = NetworkAdapters.Candidates().Select(a => a.Name).ToList();
@@ -206,6 +207,7 @@ internal sealed class MainWindow : Form
         _adapter.Items.AddRange(["Automatic", .. names]);
         _adapter.SelectedIndex = _settings.MainAdapter is null ? 0 : names.IndexOf(_settings.MainAdapter) + 1;
         _loading = wasLoading;
+        FreezeWatchdog.Step = "idle";
     }
 
     private void EditSites()
@@ -232,7 +234,9 @@ internal sealed class MainWindow : Form
         var settings = _settings;
         try
         {
+            FreezeWatchdog.Step = "saving settings";
             settings.Save(_settingsPath);
+            FreezeWatchdog.Step = "idle";
             await Task.Run(() => _engine.ApplyAsync(settings));
         }
         catch (Exception e) { ShowError($"The change was not applied. Turn Sidelink off and on again.\n{e.Message}"); }
@@ -282,6 +286,7 @@ internal sealed class MainWindow : Form
 
     private void ShowStatus(EngineStatus status)
     {
+        FreezeWatchdog.Step = "showing the status";
         _status = status;
         var on = status.State == EngineState.On;
         _state.Text = status.State switch
@@ -292,8 +297,7 @@ internal sealed class MainWindow : Form
         _toggle.Enabled = _trayToggle.Enabled = !_busy && !_exiting && status.State is EngineState.On or EngineState.Off;
         _main.Show(status.Main, on);
         _phone.Show(status.Phone, on);
-        _tray.Icon = on ? _onIcon : _offIcon;
-        _tray.Text = !on ? "Sidelink is off" : status.Phone.Ready ? "Sidelink is on" : "Sidelink is on, without the iPhone";
+        UpdateTray(on ? _onIcon : _offIcon, !on ? "Sidelink is off" : status.Phone.Ready ? "Sidelink is on" : "Sidelink is on, without the iPhone");
 
         _warning.Text = _vpn is null ? "" : $"A VPN ({_vpn}) is on. Turn it off first, because Sidelink and a VPN cannot both control routing.";
         _warning.Visible = _vpn is not null;
@@ -302,10 +306,24 @@ internal sealed class MainWindow : Form
         var isNew = status.Error != _lastError;
         _lastError = status.Error;
         if (isNew && status.Error is { } error) ShowError(error);
+        FreezeWatchdog.Step = "idle";
+    }
+
+    private void UpdateTray(Icon icon, string text)
+    {
+        // Each change waits on Explorer, which owns the tray, so it only happens when something changed.
+        if (icon == _tray.Icon && text == _tray.Text) return;
+        FreezeWatchdog.Step = "updating the tray icon";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        _tray.Icon = icon;
+        _tray.Text = text;
+        if (watch.ElapsedMilliseconds >= 500) FreezeWatchdog.Log($"Updating the tray icon took {watch.ElapsedMilliseconds} ms.");
+        FreezeWatchdog.Step = "showing the status";
     }
 
     private void ShowError(string message)
     {
+        FreezeWatchdog.Step = "showing an error";
         // The log that follows the first line can be long.
         if (message.Length > 1500) message = message[..message.IndexOf('\n')] + "\n…" + message[^1400..];
         if (Visible) MessageBox.Show(this, message, "Sidelink", MessageBoxButtons.OK, MessageBoxIcon.Warning);

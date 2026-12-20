@@ -55,6 +55,7 @@ internal static class Program
         }, settings);
 
         using var window = new MainWindow(engine, settings, settingsPath, atStartup, canStartWithWindows: proxyPort is null);
+        FreezeWatchdog.Start(window, folder);
         var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.ShowFromAnyThread(), null, -1, false);
         Application.Run(window);
         wait.Unregister(null);
