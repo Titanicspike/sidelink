@@ -192,7 +192,8 @@ public sealed partial class Engine : IAsyncDisposable
         var phoneAllowed = _settings.Mode == BalanceMode.PhoneOnly;
         foreach (var c in (await _api!.GetTrafficAsync(ct)).Connections)
         {
-            if (MihomoConfig.IsPhone(c.Outbound) == phoneAllowed) continue;
+            // A program that chose its link on one of the pinned ports keeps it.
+            if (MihomoConfig.IsPhone(c.Outbound) == phoneAllowed || MihomoConfig.IsPinned(c.Inbound)) continue;
             try { await _api.CloseConnectionAsync(c.Id, ct); }
             catch (HttpRequestException) { } // It ended by itself.
         }

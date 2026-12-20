@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Sidelink.Core;
 
-internal sealed record Connection(string Id, string Outbound);
+internal sealed record Connection(string Id, string Outbound, string Inbound);
 internal sealed record Traffic(long Up, long Down, IReadOnlyList<Connection> Connections);
 internal sealed record Health(bool Alive, int? LatencyMs);
 
@@ -59,7 +59,8 @@ internal sealed class MihomoApi : IDisposable
         var root = json.RootElement;
         var connections = root.GetProperty("connections") is { ValueKind: JsonValueKind.Array } list
             ? list.EnumerateArray().Select(c => new Connection(
-                c.GetProperty("id").GetString()!, c.GetProperty("chains")[0].GetString()!)).ToList()
+                c.GetProperty("id").GetString()!, c.GetProperty("chains")[0].GetString()!,
+                c.GetProperty("metadata").TryGetProperty("inboundName", out var inbound) ? inbound.GetString() ?? "" : "")).ToList()
             : [];
         return new Traffic(root.GetProperty("uploadTotal").GetInt64(), root.GetProperty("downloadTotal").GetInt64(), connections);
     }

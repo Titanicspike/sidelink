@@ -153,6 +153,34 @@ It runs a small mirror on this PC and points pip at it. pip still checks every f
 working. Files under 8 MB come in one piece, so it helps most with large packages: a 121 MB torch wheel downloaded
 in 8–9 s instead of 17–19 s with pip alone.
 
+### Choosing the link from your own program
+
+While Sidelink is on, two proxy ports on this PC let a program choose the link for each connection itself:
+
+| Port | Always uses |
+|---|---|
+| `127.0.0.1:10801` | The main connection (Ethernet or Wi-Fi) |
+| `127.0.0.1:10802` | The phone |
+
+Each takes SOCKS5 and HTTP proxy requests. They ignore the mode and the site lists, and switching modes does not
+close their connections. This helps with a site that limits speed per address: send half the downloads through each
+port, and each link gets its own limit.
+
+```python
+import httpx
+main = httpx.Client(proxy="socks5://127.0.0.1:10801")   # needs httpx[socks]
+phone = httpx.Client(proxy="socks5://127.0.0.1:10802")
+for i, url in enumerate(urls):
+    client = main if i % 2 == 0 else phone
+    ...
+```
+
+Use a proxy setting that sends the site name rather than its address (`socks5h://` in curl and requests; httpx does
+this by default), so the link that carries the download also looks the name up. There is no failover on these
+ports: if the phone drops, connections on `10802` fail instead of moving to the main link, so retry a failed file
+through the other port. If another program already uses one of the ports, that port stays closed and the rest of
+Sidelink works as usual.
+
 ## Check that both links are used
 
 Choose **Balance every connection**, turn Sidelink on and run this in PowerShell:

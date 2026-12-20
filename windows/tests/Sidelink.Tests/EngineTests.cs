@@ -17,6 +17,8 @@ public sealed class EngineTests : IAsyncLifetime
     private readonly FakePhone _phone;
     private readonly string _dir = Directory.CreateTempSubdirectory("sidelink-test").FullName;
     private readonly int _proxyPort = FreePort();
+    private readonly int _mainOnlyPort = FreePort();
+    private readonly int _phoneOnlyPort = FreePort();
     private Engine _engine = null!;
 
     public EngineTests() => _phone = new FakePhone(_phoneWeb.Port, _phoneUdp.Port);
@@ -34,6 +36,9 @@ public sealed class EngineTests : IAsyncLifetime
             {
                 UseTun = false,
                 MixedPort = _proxyPort,
+                // Not the usual ports, which a running Sidelink may hold.
+                MainOnlyPort = _mainOnlyPort,
+                PhoneOnlyPort = _phoneOnlyPort,
                 // Present even on a machine with no network. Loopback traffic is never bound to it.
                 Main = (c.Main ?? new Adapter("Loopback Pseudo-Interface 1", "", false, [])) with { DnsServers = [_dns.Address] },
                 HealthUrl = $"http://health.test:{_mainWeb.Port}/health",
@@ -217,6 +222,51 @@ public sealed class EngineTests : IAsyncLifetime
         Assert.Equal(4, used.Count(u => u == "main"));
     }
 
+    [Theory]
+    [InlineData(BalanceMode.PerConnection)]
+    [InlineData(BalanceMode.PerSite)]
+    [InlineData(BalanceMode.MainOnly)]
+    [InlineData(BalanceMode.PhoneOnly)]
+    public async Task Pinned_ports_use_their_link_in_every_mode(BalanceMode mode)
+    {
+        // Lists too, which must not override the choice either.
+        await _engine.ApplyAsync(Settings with { Mode = mode, DownloadSites = ["files.test"], AccountSites = ["shop.test"] });
+        Assert.All(await RequestsAsync(i => i % 2 == 0 ? "files.test" : "one.test", 6, _mainOnlyPort), u => Assert.Equal("main", u));
+        Assert.All(await RequestsAsync(i => i % 2 == 0 ? "shop.test" : "one.test", 6, _phoneOnlyPort), u => Assert.Equal("phone", u));
+    }
+
+    [Fact]
+    public async Task Changing_mode_keeps_pinned_connections_open()
+    {
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.PhoneOnly });
+        using var pinned = await OpenGreetingAsync(_phoneOnlyPort);
+        using var ordinary = await OpenGreetingAsync(_proxyPort);
+        await _engine.ApplyAsync(Settings with { Mode = BalanceMode.MainOnly });
+        Assert.True(await ClosesAsync(ordinary)); // Shows that the mode change did close the phone's connections.
+        Assert.False(await ClosesAsync(pinned));
+    }
+
+    /// <summary>A connection through the phone that stays open until one side closes it.</summary>
+    private static async Task<TcpClient> OpenGreetingAsync(int port)
+    {
+        var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        var s = client.GetStream();
+        byte[] request = [5, 1, 0, 5, 1, 0, 3, 10, .. "greet.test"u8, 0, 25];
+        await s.WriteAsync(request);
+        await s.ReadExactlyAsync(new byte[12]);
+        await s.ReadExactlyAsync(new byte["hi from phone".Length]);
+        return client;
+    }
+
+    private static async Task<bool> ClosesAsync(TcpClient client)
+    {
+        using var timeout = new CancellationTokenSource(2000);
+        try { return await client.GetStream().ReadAsync(new byte[16], timeout.Token) == 0; }
+        catch (OperationCanceledException) { return false; }
+        catch (IOException) { return true; }
+    }
+
     [Fact]
     public async Task Servers_that_speak_first_work_through_the_phone()
     {
@@ -313,16 +363,16 @@ public sealed class EngineTests : IAsyncLifetime
         Assert.Fail("The phone was never used again");
     }
 
-    private async Task<List<string>> RequestsAsync(Func<int, string> host, int count)
+    private async Task<List<string>> RequestsAsync(Func<int, string> host, int count, int? port = null)
     {
         var used = new List<string>();
-        for (var i = 0; i < count; i++) used.Add(await RequestAsync(host(i)));
+        for (var i = 0; i < count; i++) used.Add(await RequestAsync(host(i), port));
         return used;
     }
 
-    private async Task<string> RequestAsync(string host)
+    private async Task<string> RequestAsync(string host, int? port = null)
     {
-        using var http = new HttpClient(new SocketsHttpHandler { Proxy = new WebProxy($"socks5://127.0.0.1:{_proxyPort}"), UseProxy = true })
+        using var http = new HttpClient(new SocketsHttpHandler { Proxy = new WebProxy($"socks5://127.0.0.1:{port ?? _proxyPort}"), UseProxy = true })
         {
             Timeout = TimeSpan.FromSeconds(10),
         };

@@ -18,6 +18,10 @@ public sealed record EngineContext
     public bool UseTun { get; init; } = true;
     /// <summary>When set, also opens a normal proxy port. Used for tests, which run without the tunnel.</summary>
     public int? MixedPort { get; init; }
+    /// <summary>Proxy port whose connections always use the main link, whatever the mode. Null for none.</summary>
+    public int? MainOnlyPort { get; init; } = MihomoConfig.DefaultMainOnlyPort;
+    /// <summary>Proxy port whose connections always use the phone, whatever the mode. Null for none.</summary>
+    public int? PhoneOnlyPort { get; init; } = MihomoConfig.DefaultPhoneOnlyPort;
     public string HealthUrl { get; init; } = "http://cp.cloudflare.com/generate_204";
     public int HealthInterval { get; init; } = 15;
 }
@@ -43,6 +47,16 @@ public static class MihomoConfig
     /// <summary>The main link, or the phone while the main link is down.</summary>
     public const string MainFirst = "main-first";
     private const string Reject = "REJECT";
+
+    // Ports a program can use to choose a link itself, for example to keep each of its downloads on a
+    // known address. They take SOCKS5 and HTTP proxy requests, on this PC only.
+    public const int DefaultMainOnlyPort = 10801;
+    public const int DefaultPhoneOnlyPort = 10802;
+    public const string MainOnlyListener = "only-main";
+    public const string PhoneOnlyListener = "only-phone";
+
+    /// <summary>Whether a connection came in on one of the ports that pick a link.</summary>
+    public static bool IsPinned(string inbound) => inbound is MainOnlyListener or PhoneOnlyListener;
 
     private static readonly string[] PrivateRanges =
     [
@@ -197,6 +211,16 @@ public static class MihomoConfig
                 .ToList(),
         };
         if (c.MixedPort is { } port) config["mixed-port"] = port;
+        // No failover here: a program that asked for one link would rather get an error than the other.
+        // A port already in use only disables that listener, which mihomo logs.
+        var pinned = new[] { (Name: MainOnlyListener, Port: c.MainOnlyPort, Outbound: Main), (Name: PhoneOnlyListener, Port: c.PhoneOnlyPort, Outbound: Phone) }
+            .Where(l => l.Port is not null)
+            .Select(l => new Dictionary<string, object>
+            {
+                ["name"] = l.Name, ["type"] = "mixed", ["listen"] = "127.0.0.1", ["port"] = l.Port!.Value, ["proxy"] = l.Outbound,
+            })
+            .ToList();
+        if (pinned.Count > 0) config["listeners"] = pinned;
         return JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
 
         // Selectors start on their first option, so the chosen one goes first.
