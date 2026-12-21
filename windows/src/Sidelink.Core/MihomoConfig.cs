@@ -24,6 +24,8 @@ public sealed record EngineContext
     public int? PhoneOnlyPort { get; init; } = MihomoConfig.DefaultPhoneOnlyPort;
     public string HealthUrl { get; init; } = "http://cp.cloudflare.com/generate_204";
     public int HealthInterval { get; init; } = 15;
+    /// <summary>Files the speed test downloads, tried in order.</summary>
+    public IReadOnlyList<string> SpeedTestUrls { get; init; } = SpeedTest.DefaultUrls;
 }
 
 /// <summary>

@@ -192,6 +192,7 @@ internal sealed class NamedWebServer : IDisposable
                             var buffer = new byte[4096];
                             var n = await s.ReadAsync(buffer);
                             var health = Encoding.ASCII.GetString(buffer, 0, n).Contains("/health");
+                            if (!health) Interlocked.Increment(ref _requests);
                             await s.WriteAsync(Encoding.ASCII.GetBytes(health
                                 ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
                                 : $"HTTP/1.1 200 OK\r\nContent-Length: {name.Length}\r\nConnection: close\r\n\r\n{name}"));
@@ -203,6 +204,10 @@ internal sealed class NamedWebServer : IDisposable
         });
     }
 
+    private int _requests;
+
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    /// <summary>How many requests arrived, apart from health checks.</summary>
+    public int Requests => Volatile.Read(ref _requests);
     public void Dispose() => _listener.Stop();
 }

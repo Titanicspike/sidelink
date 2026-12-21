@@ -43,6 +43,7 @@ public sealed class EngineTests : IAsyncLifetime
                 Main = (c.Main ?? new Adapter("Loopback Pseudo-Interface 1", "", false, [])) with { DnsServers = [_dns.Address] },
                 HealthUrl = $"http://health.test:{_mainWeb.Port}/health",
                 HealthInterval = 2,
+                SpeedTestUrls = [$"http://speed.test:{_mainWeb.Port}/file"],
             },
         }, Settings);
         await WaitAsync(() => _engine.Status.Phone.Ready, "the phone to be found");
@@ -233,6 +234,22 @@ public sealed class EngineTests : IAsyncLifetime
         await _engine.ApplyAsync(Settings with { Mode = mode, DownloadSites = ["files.test"], AccountSites = ["shop.test"] });
         Assert.All(await RequestsAsync(i => i % 2 == 0 ? "files.test" : "one.test", 6, _mainOnlyPort), u => Assert.Equal("main", u));
         Assert.All(await RequestsAsync(i => i % 2 == 0 ? "shop.test" : "one.test", 6, _phoneOnlyPort), u => Assert.Equal("phone", u));
+    }
+
+    [Theory]
+    [InlineData(BalanceMode.MainOnly)]
+    [InlineData(BalanceMode.PhoneOnly)]
+    public async Task Speed_test_reaches_each_link_in_any_mode(BalanceMode mode)
+    {
+        await _engine.ApplyAsync(Settings with { Mode = mode });
+        var (main, phone) = (_mainWeb.Requests, _phoneWeb.Requests);
+        Assert.True(await _engine.TestSpeedAsync(phone: false, TimeSpan.FromSeconds(1)) > 0);
+        Assert.True(_mainWeb.Requests > main);
+        Assert.Equal(phone, _phoneWeb.Requests);
+        main = _mainWeb.Requests;
+        Assert.True(await _engine.TestSpeedAsync(phone: true, TimeSpan.FromSeconds(1)) > 0);
+        Assert.True(_phoneWeb.Requests > phone);
+        Assert.Equal(main, _mainWeb.Requests);
     }
 
     [Fact]

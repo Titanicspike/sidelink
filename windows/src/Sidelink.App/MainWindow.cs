@@ -70,6 +70,8 @@ internal sealed class MainWindow : Form
 
         _toggle.Click += (_, _) => Toggle();
         _sites.Click += (_, _) => EditSites();
+        _main.TestRequested += () => TestSpeed(_main, phone: false);
+        _phone.TestRequested += () => TestSpeed(_phone, phone: true);
         _adapter.DropDown += (_, _) => FillAdapters();
         foreach (var c in new[] { _mode, _adapter, _source }) c.SelectedIndexChanged += (_, _) => SettingsChanged();
         foreach (var n in new[] { _mainShare, _phoneShare, _phonePort }) n.ValueChanged += (_, _) => SettingsChanged();
@@ -274,6 +276,22 @@ internal sealed class MainWindow : Form
         catch (Exception) { } // The status carries the reason.
         _busy = false;
         ShowStatus(_engine.Status);
+    }
+
+    private async void TestSpeed(LinkPanel panel, bool phone)
+    {
+        panel.ShowTest(testing: true);
+        try
+        {
+            var bps = await Task.Run(() => _engine.TestSpeedAsync(phone, TimeSpan.FromSeconds(10)));
+            panel.ShowTest(testing: false, bps);
+        }
+        catch (Exception e)
+        {
+            panel.ShowTest(testing: false, error: e.Message);
+            if (!_exiting) ShowError($"The speed test failed.\n{e.Message}");
+        }
+        ShowStatus(_status);
     }
 
     private void OnStatusChanged(EngineStatus status)

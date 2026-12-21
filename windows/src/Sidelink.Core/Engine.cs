@@ -125,6 +125,19 @@ public sealed partial class Engine : IAsyncDisposable
         finally { _gate.Release(); }
     }
 
+    /// <summary>
+    /// Measures one link's download speed in bits per second, over about <paramref name="duration"/>.
+    /// Uses the link's pinned port, so it works in every mode.
+    /// </summary>
+    public async Task<double> TestSpeedAsync(bool phone, TimeSpan duration, CancellationToken ct = default)
+    {
+        if (_state != EngineState.On || _context is not { } context) throw new InvalidOperationException("Turn Sidelink on first.");
+        var port = phone ? context.PhoneOnlyPort : context.MainOnlyPort;
+        if (port is null) throw new InvalidOperationException("This link has no port of its own to test through.");
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, _stop.Token);
+        return await SpeedTest.RunAsync(port.Value, context.SpeedTestUrls, duration, connections: 6, both.Token);
+    }
+
     private async Task LaunchAsync(CancellationToken ct)
     {
         Directory.CreateDirectory(_options.WorkDir);
