@@ -25,15 +25,19 @@ Check your carrier's terms first. Some plans limit this kind of use.
 
 ### 1. Get the builds
 
-Open the latest successful run under **Actions > Build** and download both artifacts (you must be signed in to
-GitHub). Unzip them. Keep the files from `Sidelink-Windows` together in one folder.
+From the [latest release](https://github.com/Titanicspike/sidelink/releases/latest), download:
+
+- `Sidelink-Windows-<version>.zip`, the PC side. Unzip it and keep its files together in one folder.
+- `Sidelink-<version>.ipa`, the iPhone app.
+
+`SHA256SUMS.txt` on the same page has their checksums, if you want to check the downloads.
 
 ### 2. Install the app on the iPhone
 
 1. Install [Sideloadly](https://sideloadly.io). If it does not see the phone, install iTunes from Apple's
    website rather than the Microsoft Store.
 2. Plug in the iPhone, unlock it and tap **Trust**.
-3. Drag `Sidelink.ipa` into Sideloadly, enter your Apple ID and press **Start**.
+3. Drag the `.ipa` file into Sideloadly, enter your Apple ID and press **Start**.
 4. On the iPhone, turn on **Settings > Privacy & Security > Developer Mode** and restart when asked. The option
    appears once an app has been sideloaded.
 5. Go to **Settings > General > VPN & Device Management**, tap your Apple ID and trust it.
@@ -199,12 +203,12 @@ mode.
 |---|---|
 | iPhone: *Not plugged in* | Unlock the phone and tap **Trust**, try another cable or port, or install iTunes or Apple Devices and restart the PC |
 | iPhone: *Open Sidelink on the iPhone* | Open the app, turn sharing on, and check that the port matches |
-| iPhone: *update the app to carry UDP* | Install the latest `Sidelink.ipa` the same way as before |
+| iPhone: *update the app to carry UDP* | Install the `.ipa` from the latest release the same way as before |
 | iPhone: *No cellular signal* | Check **Cellular Data**, and that Sidelink is allowed under **Settings > Cellular** |
 | *no internet* next to a link | That link failed its last check. Sidelink avoids it until it recovers |
 | A site keeps signing you out | Use **Balance by site** |
 | It does not turn on | Close other VPN or proxy programs and try again. The message shows the cause |
-| *mihomo.exe is not the expected version* | Antivirus or an update changed the file. Download the artifact again |
+| *mihomo.exe is not the expected version* | Antivirus or an update changed the file. Download the Windows zip from the latest release again |
 | No internet after a crash | Restart the PC, which clears anything left behind |
 
 `sidelink-cli.exe` tests the phone link by itself, without changing any network settings. `doctor` checks every
@@ -219,7 +223,8 @@ is to keep Sidelink open and tap **Dim screen**.
 
 ## Building
 
-CI builds both parts. The Windows side also builds locally with the .NET 10 SDK. In `windows/`, run
+CI builds both parts on every push. Builds of commits newer than the latest release are under **Actions > Build**
+(you must be signed in to GitHub to download them). The Windows side also builds locally with the .NET 10 SDK. In `windows/`, run
 `.\get-mihomo.ps1` once, which downloads mihomo and checks its hash, then `dotnet test`. To try the app without the
 tunnel or administrator rights, run `Sidelink.exe --no-tunnel 28974`, which opens a proxy on that port instead.
 
