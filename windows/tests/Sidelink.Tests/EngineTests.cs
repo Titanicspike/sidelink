@@ -246,7 +246,8 @@ public sealed class EngineTests : IAsyncLifetime
         Assert.True(await _engine.TestSpeedAsync(phone: false, TimeSpan.FromSeconds(1)) > 0);
         Assert.True(_mainWeb.Requests > main);
         Assert.Equal(phone, _phoneWeb.Requests);
-        main = _mainWeb.Requests;
+        // Requests already on their way through mihomo when the test stopped still arrive afterwards.
+        main = await SettledAsync(() => _mainWeb.Requests);
         Assert.True(await _engine.TestSpeedAsync(phone: true, TimeSpan.FromSeconds(1)) > 0);
         Assert.True(_phoneWeb.Requests > phone);
         Assert.Equal(main, _mainWeb.Requests);
@@ -433,6 +434,21 @@ public sealed class EngineTests : IAsyncLifetime
             }
             catch (SocketException) { }
         }
+    }
+
+    /// <summary>Waits until a count has stopped changing, then returns it.</summary>
+    private static async Task<int> SettledAsync(Func<int> count)
+    {
+        var last = count();
+        for (var i = 0; i < 50; i++)
+        {
+            await Task.Delay(300);
+            var now = count();
+            if (now == last) return now;
+            last = now;
+        }
+        Assert.Fail("Timed out waiting for requests to stop arriving");
+        return last;
     }
 
     private static async Task WaitAsync(Func<bool> condition, string what)
