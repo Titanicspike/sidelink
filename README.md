@@ -194,8 +194,9 @@ Choose **Balance every connection**, turn Sidelink on and run this in PowerShell
 ```
 
 You should see two kinds of address: your home line's and your carrier's. The window also shows live speed and
-connections for each link. For a speed comparison, use a test that opens several connections, and run it in each
-mode.
+connections for each link. To compare the links, press **Test speed** next to one. It downloads over that link
+alone for about 10 seconds, in any mode, and shows the speed it reached. A test on the phone uses cellular data, up
+to a few hundred MB on a fast connection.
 
 ## If something goes wrong
 
